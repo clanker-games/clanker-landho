@@ -12,23 +12,30 @@
 //! 6). The mouse turns and tilts a camera behind the player's shoulder
 //! (decision 3).
 //!
-//! The rope that pulls is one rope joint in the state; the rope that is drawn,
-//! links that sag and lie on the deck, is a decoration, [`rope::Rope`]
+//! The line is a rope joint in the state that carries the pull, and over it a
+//! chain of links, also in the state, a little longer than the rope, so it
+//! hangs, drapes on the deck, snags and trips a player it whips into
 //! (decision 1).
+//!
+//! The player is drawn as a figure of six boxes, and while they lie limp as a
+//! ragdoll that flops over the capsule, a decoration, [`ragdoll::Ragdoll`]
+//! (decision 2).
 //!
 //! Its tuning is `tuning.toml`, its palette `assets/palette.txt`, and its
 //! tests are in `tests/`. `cargo sim` runs it headless; `cargo play` opens its
 //! window.
 
-pub mod rope;
+pub mod ragdoll;
 
+use std::cell::Cell;
 use std::f32::consts::{PI, TAU};
+use std::ops::Range;
 
 use engine::prelude::*;
 use physics::prelude::*;
 use serde::{Deserialize, Serialize};
 
-pub use rope::Rope;
+pub use ragdoll::{Pose, Ragdoll};
 
 /// The canvas, which a scene wants larger than the default.
 pub const CANVAS_SIZE: (u32, u32) = (640, 360);
@@ -56,8 +63,17 @@ pub const ISLAND: u32 = 1;
 pub const PLAYER: u32 = 2;
 pub const PLANE: u32 = 3;
 
-/// The id of the one joint: the rope from the player to the plane.
+/// The id of the joint that carries the pull: the rope from the player to
+/// the plane.
 pub const LINE: u32 = 1;
+
+/// The chain over the rope: its links, boxes along their length, the bodies
+/// [`LINK_IDS`], and the ball joints that hold them, the first to the player
+/// and the last to the plane's hook, the joints [`LINK_JOINT_IDS`].
+pub const LINKS: u32 = 12;
+pub const LINK_IDS: Range<u32> = 100..100 + LINKS;
+pub const LINK_JOINT_IDS: Range<u32> = 10..10 + LINKS + 1;
+pub const LINK_SIDE: f32 = 2.0;
 
 /// The deck runs along x from the stern at 0 to the bow at
 /// [`DECK_LENGTH`], its middle line at y = 0 and its top at z = 0.
@@ -117,11 +133,17 @@ pub struct Tuning {
     pub gravity: f32,
     pub walk_speed: f32,
     pub walk_strength: f32,
+    pub lean_speed: f32,
     pub sensitivity: f32,
     pub tilt_up: f32,
     pub tilt_down: f32,
     pub line_length: f32,
+    pub chain_slack: f32,
+    pub link_density: f32,
+    pub link_friction: f32,
+    pub trip_speed: f32,
     pub reach: f32,
+    pub ready_reach: f32,
     pub limp_pull: f32,
     pub limp_hold: u32,
     pub limp_frames: u32,
@@ -200,6 +222,7 @@ pub struct Done {
     pub tied: bool,
     pub limp: bool,
     pub knocked: bool,
+    pub tripped: bool,
     pub caught: bool,
     pub lost: bool,
 }
@@ -222,6 +245,8 @@ pub enum Event {
     Limp,
     /// The plane hit the player hard enough to knock them flat.
     Knocked,
+    /// The chain whipped into the player's legs and tripped them.
+    Tripped,
     /// The player is on their feet again.
     Stood,
     /// The player went into the sea and is back where they started.
@@ -248,13 +273,21 @@ pub struct World {
     pub tilt: f32,
     /// Whether `a` was held last step: a tie or a let go needs a fresh press.
     pub held_a: bool,
-    /// Whether the rope is tied, and the step it was tied at.
+    /// Whether the rope is tied, the step it was tied at, and its length: the
+    /// tuning's, or the distance it was tied across when that is longer.
     pub tied: bool,
     pub tied_at: u32,
+    pub tied_length: f32,
+    /// Whether the chain's links are on the deck: from a tie until the next
+    /// tie or the round's end, tied or trailing from the plane after a let
+    /// go.
+    pub chain: bool,
     /// The steps in a row the rope has pulled more than the player holds.
     pub over: u32,
-    /// The steps the player lies limp for yet; 0 standing.
+    /// The steps the player lies limp for yet, 0 standing, and the step they
+    /// last went limp at.
     pub limp: u32,
+    pub limp_at: u32,
     /// The player's velocity after the last step, to read a yank.
     pub player_vel: Vec3,
     pub phase: Phase,
@@ -273,9 +306,10 @@ pub struct World {
     /// How the last round ended, shown in its results.
     pub outcome: Option<Outcome>,
     pub done: Done,
-    /// The rope that is drawn. It only decorates: no part of the state.
+    /// The limp player's limbs, as drawn. They only decorate: no part of the
+    /// state.
     #[serde(skip)]
-    pub rope: Decor<Rope>,
+    pub ragdoll: Decor<Ragdoll>,
 }
 
 /// `angle` brought into −π to π, from however many turns away: one step's
@@ -303,6 +337,54 @@ pub fn glide(tuning: &Tuning, frame: u32) -> Vec3 {
     let share = (frame as f32 / tuning.approach_frames() as f32).min(1.0);
     let from = TOUCHDOWN + vec3(-tuning.approach_distance, 0.0, tuning.approach_height);
     from + (TOUCHDOWN - from) * share
+}
+
+/// The id a part of the figure is tagged with: the player's body for the vest
+/// and the helmet, 0 and 1 for each arm and each leg.
+fn part_id(tag: &str, index: usize) -> u32 {
+    match tag {
+        "player" => PLAYER,
+        _ => (index % 2) as u32,
+    }
+}
+
+/// Whether a body is a link of the chain.
+pub fn is_link(id: u32) -> bool {
+    LINK_IDS.contains(&id)
+}
+
+/// The turn that lays a box along x the way `dir` points.
+pub fn along(dir: Vec3) -> Turn3 {
+    let level = dir.ground().length();
+    Turn3::about_z(trig::atan2(dir.y, dir.x))
+        * Turn3::about(vec3(0.0, 1.0, 0.0), -trig::atan2(dir.z, level))
+}
+
+/// Where the chain's joints are as it is laid, from `from` to `to`, a chain
+/// of `length` in all: a V that bows out sideways, level, so a chain longer
+/// than the gap is laid at its own length without a link inside another.
+pub fn chain_points(from: Vec3, to: Vec3, length: f32) -> Vec<Vec3> {
+    let gap = to - from;
+    let span = gap.length();
+    let level = gap.ground();
+    let side = if level.length() > 0.0 {
+        vec3(-level.y, level.x, 0.0) * (1.0 / level.length())
+    } else {
+        vec3(0.0, 1.0, 0.0)
+    };
+    let (half, chord) = (length / 2.0, span / 2.0);
+    let bow = (half * half - chord * chord).max(0.0).sqrt();
+    let apex = from + gap * 0.5 + side * bow;
+    let half_links = LINKS / 2;
+    (0..=LINKS)
+        .map(|index| {
+            if index <= half_links {
+                from + (apex - from) * (index as f32 / half_links as f32)
+            } else {
+                apex + (to - apex) * ((index - half_links) as f32 / (LINKS - half_links) as f32)
+            }
+        })
+        .collect()
 }
 
 impl World {
@@ -353,6 +435,16 @@ impl World {
     pub fn hook(&self) -> Option<Vec3> {
         let plane = self.plane()?;
         Some(plane.pos + plane.turn.apply(HOOK))
+    }
+
+    /// Whether the plane's hook is near enough, coming in or on the deck, for
+    /// the hint to tell an untied player standing to get to it.
+    pub fn hook_near(&self) -> bool {
+        if self.tied || self.limp > 0 || !matches!(self.phase, Phase::Approach | Phase::Catch) {
+            return false;
+        }
+        self.hook()
+            .is_some_and(|hook| (hook - self.player().pos).length() <= self.tuning.ready_reach)
     }
 
     /// Whether the player can tie the rope now: standing, untied, the plane on
@@ -437,14 +529,89 @@ impl World {
         } else {
             force
         };
+        let force = self.leaning(force);
         self.physics.force(PLAYER, force, None);
+    }
+
+    /// A tied player who walks away from the hook leans on the rope: they
+    /// slow a plane that rolls away from them, but once it is still or comes
+    /// toward them, their walk no longer pulls along the rope, so they cannot
+    /// tow it back (the owner's answer of 2026-12-16).
+    fn leaning(&self, force: Vec3) -> Vec3 {
+        let (Some(hook), Some(plane)) = (self.hook(), self.plane()) else {
+            return force;
+        };
+        if !self.tied {
+            return force;
+        }
+        let apart = (self.player().pos - hook).ground();
+        let far = apart.length();
+        if far < self.tied_length * 0.9 || far <= 0.0 {
+            return force;
+        }
+        // From the hook toward the player, along the deck.
+        let away = vec3(apart.x / far, apart.y / far, 0.0);
+        let along = force.dot(away);
+        if along <= 0.0 || plane.vel.dot(away) < -self.tuning.lean_speed {
+            return force;
+        }
+        force - away * along
+    }
+
+    /// The length of each link of the chain laid at the last tie.
+    pub fn link_length(&self) -> f32 {
+        self.tied_length * self.tuning.chain_slack / LINKS as f32
+    }
+
+    /// The chain from the player at `from` to the hook at `to`, each link
+    /// moving as the line between them does there, so tying on to a plane
+    /// rolling by does not jerk it.
+    fn lay_chain(&mut self, from: Vec3, to: Vec3) {
+        let points = chain_points(from, to, self.link_length() * LINKS as f32);
+        let start = self.player().vel;
+        let end = self.plane().map_or(Vec3::ZERO, |plane| plane.vel);
+        let size = vec3(self.link_length(), LINK_SIDE, LINK_SIDE);
+        for (index, id) in LINK_IDS.enumerate() {
+            let (a, b) = (points[index], points[index + 1]);
+            let share = (index as f32 + 0.5) / LINKS as f32;
+            let link = NewBody3::dynamic(Shape3::Box { size }, (a + b) * 0.5)
+                .turn(along(b - a))
+                .velocity(start + (end - start) * share)
+                .density(self.tuning.link_density)
+                .friction(self.tuning.link_friction)
+                .damping(0.5, 2.0);
+            self.physics.add(id, link);
+        }
+        for (index, joint) in LINK_JOINT_IDS.enumerate() {
+            let index = index as u32;
+            let holder = index.checked_sub(1).map_or(PLAYER, |before| LINK_IDS.start + before);
+            let body = if index < LINKS { LINK_IDS.start + index } else { PLANE };
+            let at = points[index as usize];
+            self.physics.join(joint, NewJoint3::ball(body, Some(holder), at));
+        }
+        self.chain = true;
+    }
+
+    /// The chain gone, with its joints.
+    fn remove_chain(&mut self) {
+        for id in LINK_IDS {
+            self.physics.remove(id);
+        }
+        self.chain = false;
+    }
+
+    /// The player lets go: the rope that pulls and the chain's first link
+    /// leave their hands, and the chain trails from the plane.
+    fn let_go(&mut self) {
+        self.physics.unjoin(LINE);
+        self.physics.unjoin(LINK_JOINT_IDS.start);
+        self.tied = false;
     }
 
     /// A fresh press of `a`: let go of the rope, or tie it to the plane's hook.
     fn tie_or_cut(&mut self, events: &mut Vec<Event>) {
         if self.tied {
-            self.physics.unjoin(LINE);
-            self.tied = false;
+            self.let_go();
             events.push(Event::Cut);
             return;
         }
@@ -454,16 +621,15 @@ impl World {
         let Some(hook) = self.hook() else {
             return;
         };
-        let line = NewJoint3::rope(
-            PLAYER,
-            self.player().pos,
-            Some(PLANE),
-            hook,
-            self.tuning.line_length,
-        );
+        let from = self.player().pos;
+        let length = self.tuning.line_length.max((hook - from).length());
+        let line = NewJoint3::rope(PLAYER, from, Some(PLANE), hook, length);
+        self.remove_chain();
         if self.physics.join(LINE, line) {
             self.tied = true;
             self.tied_at = self.frame;
+            self.tied_length = length;
+            self.lay_chain(from, hook);
             self.done.tied = true;
             events.push(Event::Tied);
         }
@@ -473,6 +639,7 @@ impl World {
     fn go_limp(&mut self) {
         self.physics.set_upright(PLAYER, false);
         self.limp = self.tuning.limp_frames.max(1);
+        self.limp_at = self.frame;
         self.over = 0;
         self.done.limp = true;
     }
@@ -487,15 +654,26 @@ impl World {
         self.over = 0;
     }
 
-    /// A hard hit by the plane knocks a standing player flat.
+    /// A hard hit by the plane knocks a standing player flat, and the chain
+    /// whipping into them trips them.
     fn knocks(&mut self, hits: &[Hit3], events: &mut Vec<Event>) {
-        let knocked = hits
-            .iter()
-            .any(|hit| hit.a == PLAYER && hit.b == PLANE && hit.speed >= self.tuning.knock_speed);
-        if knocked && self.limp == 0 {
+        let tuning = &self.tuning;
+        let by = |hit: &&Hit3, what: fn(u32) -> bool, speed: f32| {
+            hit.a == PLAYER && what(hit.b) && hit.speed >= speed
+        };
+        let knocked = (hits.iter()).any(|hit| by(&hit, |b| b == PLANE, tuning.knock_speed));
+        let tripped = (hits.iter()).any(|hit| by(&hit, is_link, tuning.trip_speed));
+        if self.limp > 0 {
+            return;
+        }
+        if knocked {
             self.go_limp();
             self.done.knocked = true;
             events.push(Event::Knocked);
+        } else if tripped {
+            self.go_limp();
+            self.done.tripped = true;
+            events.push(Event::Tripped);
         }
     }
 
@@ -532,8 +710,7 @@ impl World {
             return;
         }
         if self.tied {
-            self.physics.unjoin(LINE);
-            self.tied = false;
+            self.let_go();
         }
         self.stand(START);
         events.push(Event::Fell);
@@ -581,6 +758,7 @@ impl World {
 
         if pos.z < FALL_Z {
             self.physics.remove(PLANE);
+            self.remove_chain();
             self.tied = false;
             self.lost += 1;
             self.done.lost = true;
@@ -622,6 +800,7 @@ impl World {
     /// and after the last plane lost a new run.
     fn next_round(&mut self, events: &mut Vec<Event>) {
         self.physics.remove(PLANE);
+        self.remove_chain();
         self.tied = false;
         self.outcome = None;
         if self.lost >= LIVES {
@@ -679,6 +858,16 @@ impl World {
         self.physics.joint(LINE).map(|line| (line.from, line.to))
     }
 
+    /// The capsule's place, turn and velocity, for the ragdoll.
+    pub fn pose(&self) -> Pose {
+        let player = self.player();
+        Pose {
+            pos: player.pos,
+            turn: player.turn,
+            vel: player.vel,
+        }
+    }
+
     /// The player's turn as drawn: the heading standing, the body's own lying.
     pub fn player_turn(&self) -> Turn3 {
         if self.limp > 0 {
@@ -714,6 +903,8 @@ impl World {
             hints.push(Hint::key(buttons::A, "let go"));
         } else if self.can_tie() {
             hints.push(Hint::key(buttons::A, "tie the rope"));
+        } else if self.hook_near() {
+            hints.push(Hint::note("get by the hook to tie"));
         }
         BAR.fit(hints)
     }
@@ -755,8 +946,11 @@ impl Game for World {
             held_a: false,
             tied: false,
             tied_at: 0,
+            tied_length: 0.0,
+            chain: false,
             over: 0,
             limp: 0,
+            limp_at: 0,
             player_vel: Vec3::ZERO,
             phase: Phase::Prep,
             phase_frames: 0,
@@ -768,7 +962,7 @@ impl Game for World {
             lost: 0,
             outcome: None,
             done: Done::default(),
-            rope: Decor::new(),
+            ragdoll: Decor::new(),
         }
     }
 
@@ -789,17 +983,17 @@ impl Game for World {
         self.out_of_the_sea(events);
         self.player_vel = self.player().vel;
 
-        // The decoration, last: the rope that is drawn follows the rope's ends.
-        let tuning = &self.tuning;
-        let (gravity, length) = (tuning.gravity, tuning.line_length);
-        let (tied_at, ends) = (self.tied_at, self.line_ends());
-        self.rope.step(
+        // The decoration, last: a limp player's ragdoll follows the capsule,
+        // laid afresh at each limp.
+        let (gravity, limp, limp_at) = (self.tuning.gravity, self.limp, self.limp_at);
+        let pose = self.pose();
+        self.ragdoll.step(
             self.frame,
-            || Rope::laid(gravity, length, tied_at, ends.unwrap_or_default()),
-            |rope| match ends {
-                Some(ends) if rope.laid_for == tied_at => rope.follow(ends),
-                Some(ends) => *rope = Rope::laid(gravity, length, tied_at, ends),
-                None => {}
+            || Ragdoll::laid(gravity, limp_at, pose),
+            |ragdoll| match limp {
+                0 => {}
+                _ if ragdoll.laid_for == limp_at => ragdoll.follow(pose),
+                _ => *ragdoll = Ragdoll::laid(gravity, limp_at, pose),
             },
         );
     }
@@ -852,33 +1046,38 @@ impl Game for World {
             }
         }
 
-        // The player: a vest and a yellow helmet, turned the way they face, or
-        // as the body lies.
-        let (pos, turn) = (self.player().pos, self.player_turn());
-        d.block(
-            pos + turn.apply(vec3(0.0, 0.0, -3.0)),
-            vec3(10.0, 10.0, 14.0),
-            VEST,
-        )
-        .orient(turn)
-        .tag("player", PLAYER);
-        d.block(
-            pos + turn.apply(vec3(0.0, 0.0, 7.0)),
-            vec3(8.0, 8.0, 6.0),
-            PAINT,
-        )
-        .orient(turn)
-        .tag("player", PLAYER);
-
-        // The rope, which is the decoration's, and only while it is tied.
-        if self.tied {
-            self.rope.show(d, |rope, d: &mut DrawList| {
-                for (index, link) in rope.links().enumerate() {
-                    let side = rope::ROPE_SIDE;
-                    d.block(link, vec3(side, side, side), ROPE)
-                        .tag("rope", index as u32);
+        // The player: a figure in a vest and a yellow helmet, turned the way
+        // they face; lying limp, the ragdoll laid for this limp, or the figure
+        // as the capsule lies until there is one.
+        let flopped = Cell::new(false);
+        if self.limp > 0 {
+            self.ragdoll.show(d, |ragdoll, d: &mut DrawList| {
+                if ragdoll.laid_for != self.limp_at {
+                    return;
                 }
+                for (index, (part, pos, turn)) in ragdoll.parts().enumerate() {
+                    d.block(pos, part.size, part.color)
+                        .orient(turn)
+                        .tag(part.tag, part_id(part.tag, index));
+                }
+                flopped.set(true);
             });
+        }
+        if !flopped.get() {
+            let (pos, turn) = (self.player().pos, self.player_turn());
+            for (index, part) in ragdoll::PARTS.into_iter().enumerate() {
+                d.block(pos + turn.apply(part.at), part.size, part.color)
+                    .orient(turn)
+                    .tag(part.tag, part_id(part.tag, index));
+            }
+        }
+
+        // The chain, each link as its body lies.
+        let size = vec3(self.link_length(), LINK_SIDE, LINK_SIDE);
+        for link in (self.physics.bodies()).filter(|body| is_link(body.id)) {
+            d.block(link.pos, size, ROPE)
+                .orient(link.turn)
+                .tag("rope", link.id);
         }
         d.end_scene();
 
@@ -942,6 +1141,13 @@ impl Game for World {
                 self.tied
             ));
         }
+        let links = LINK_IDS.filter(|id| self.physics.body(*id).is_some()).count();
+        if links != if self.chain { LINKS as usize } else { 0 } || (self.tied && !self.chain) {
+            return Err(format!(
+                "{links} links with the chain there {} and tied {}",
+                self.chain, self.tied
+            ));
+        }
         if self.player().upright != (self.limp == 0) {
             return Err(format!(
                 "the player is limp for {} frames and upright is {}",
@@ -985,6 +1191,7 @@ impl Game for World {
         goals.reach("tied", self.done.tied);
         goals.reach("limp", self.done.limp);
         goals.reach("knocked", self.done.knocked);
+        goals.reach("tripped", self.done.tripped);
         goals.reach("caught", self.done.caught);
         goals.reach("lost", self.done.lost);
     }

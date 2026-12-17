@@ -179,3 +179,64 @@ fn a_plane_that_hits_a_standing_player_knocks_them_flat() {
     assert!(events.contains(&Event::Knocked), "{events:?}");
     assert!(world.done.knocked);
 }
+
+#[test]
+fn the_tie_window_is_long_enough_to_find_and_the_hint_comes_first() {
+    // A player who stands where they start: the frames the hook is in reach,
+    // and the frames before that the hint says to get to it.
+    let (mut in_reach, mut near, mut near_first) = (0, 0, None);
+    let (_, _) = fly(500, |world: &World| {
+        if world.can_tie() {
+            in_reach += 1;
+        } else if world.hook_near() {
+            near += 1;
+            near_first.get_or_insert(world.frame);
+        }
+        Input::NONE
+    });
+    let tuning = Tuning::default();
+    assert!(
+        in_reach as f32 * DT >= 0.75,
+        "the hook is in reach for {in_reach} frames"
+    );
+    assert!(
+        near as f32 * DT >= 0.5,
+        "the hint to get to the hook shows for {near} frames, first at {near_first:?}"
+    );
+    assert!(tuning.reach > tuning.line_length, "{tuning:?}");
+}
+
+#[test]
+fn a_tied_player_who_walks_away_cannot_tow_the_plane_back() {
+    // Tied on and dragged until the plane is caught, then walking toward the
+    // stern, away from the hook, for three seconds of the results.
+    let mut caught_at = None;
+    let mut plane_x = Vec::new();
+    let (world, events) = fly(1000, |world: &World| {
+        if world.done.caught {
+            caught_at.get_or_insert(world.frame);
+            if let Some(plane) = world.plane() {
+                plane_x.push(plane.pos.x);
+            }
+            // The view still faces the stern, as it did at the start.
+            Input {
+                up: true,
+                ..Input::NONE
+            }
+        } else {
+            tie_when_in_reach(Input::NONE)(world)
+        }
+    });
+    assert!(caught_at.is_some() && world.tied, "{events:?}");
+    let (Some(first), Some(least)) = (
+        plane_x.first(),
+        plane_x.iter().copied().reduce(f32::min),
+    ) else {
+        panic!("no plane after the catch: {events:?}");
+    };
+    assert!(
+        first - least < 8.0,
+        "the plane was towed {} units back, from {first} to {least}",
+        first - least
+    );
+}

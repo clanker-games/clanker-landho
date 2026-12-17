@@ -12,6 +12,10 @@ v0.3, dated today, and commits nothing. -->
 ## Gameplay
 
 - A biplane comes in over the stern. Walk up to it, tie a rope to its hook, and hold on: it yanks you off your feet and drags you down the deck. Stop it on the deck to be paid for how little damage it took; lose three planes and the run is over.
+- The rope is a chain of links that hangs, lies on the deck and trails from the plane when you let go. Get whipped by it and you trip.
+- Lying limp, your arms, legs and head flop about as you are dragged.
+- As the plane comes in, the hint tells you to get by its hook, and you can tie on from a few steps away.
+- Walk away from a stopped plane and you lean on the rope: no one tows a plane back by hand.
 
 ## Interface
 
