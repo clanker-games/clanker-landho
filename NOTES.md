@@ -11,6 +11,10 @@ v0.3, dated today, and commits nothing. -->
 
 ## Gameplay
 
+- A biplane comes in over the stern. Walk up to it, tie a rope to its hook, and hold on: it yanks you off your feet and drags you down the deck. Stop it on the deck to be paid for how little damage it took; lose three planes and the run is over.
+
 ## Interface
+
+- The mouse turns and tilts the view over your shoulder, and the arrows walk the way you face.
 
 ## Fixes

@@ -1,0 +1,40 @@
+# Land Ho!'s colors: KEY NAME #rrggbb. Each material is a ramp of five from
+# dark to light with its own color in the middle, so a scene's light can move a
+# face two steps either way (the engine's rule 44).
+a steel_0 #2f343d
+b steel_1 #464c57
+c steel   #626a76
+d steel_3 #858d99
+e steel_4 #aeb5bf
+f paint_0 #7a5410
+g paint_1 #a8770f
+h paint   #d9a21c
+i paint_3 #f2c94c
+j paint_4 #fbe69b
+k sea_0   #0e2f55
+l sea_1   #164878
+m sea     #2163a0
+n sea_3   #3f86c4
+o sea_4   #73aee0
+p red_0   #5c1418
+q red_1   #8a1f22
+r red     #c0322e
+s red_3   #e0584a
+t red_4   #f28a78
+u vest_0  #6b3410
+v vest_1  #9a4d14
+w vest    #d0701e
+x vest_3  #ee9642
+y vest_4  #f7bf7c
+0 rope_0  #4a3220
+1 rope_1  #6b4a2e
+2 rope    #8f6a43
+3 rope_3  #b38d60
+4 rope_4  #d4b384
+z sky     #a8d4f0
+ramp steel a b c d e
+ramp paint f g h i j
+ramp sea k l m n o
+ramp red p q r s t
+ramp vest u v w x y
+ramp rope 0 1 2 3 4

@@ -1,6 +1,6 @@
 # Land Ho!
 
-A game on Clanker Engine, a 2D engine in Rust made for AI agents: everything is code or plain data, and every frame can be run, read, drawn and checked headless. It is empty so far: the world clears the canvas.
+A game on Clanker Engine, a 2D engine in Rust made for AI agents: everything is code or plain data, and every frame can be run, read, drawn and checked headless. Its first milestone is built (decision 9 in docs/design.md): one deck, one box of a plane, one player who ties a rope to it, goes limp and is dragged, and a payout.
 
 The game is a co-op physics game for two to six players who stop landing planes on a carrier's deck with ropes, a plunger gun and their own bodies, in 3D. [docs/design.md](docs/design.md) is what the owner wants it to be, what the engine gives and lacks for it, and the decisions still open: read it before anything is built, and build nothing an open decision covers until the owner has answered it.
 
@@ -13,13 +13,13 @@ The game is a co-op physics game for two to six players who stop landing planes 
 
 ## The project
 
-- The canvas is 320×180. The window scales it ×4, and screenshots ×2 unless `--scale` says otherwise.
+- The canvas is 640×360, a scene in 3D (the guide's "Scenes"). The window scales it ×2, and screenshots ×1 unless `--scale` says otherwise.
 - The origin is top-left, +x is right, +y is down. Units are pixels and seconds.
 - The game steps at a fixed 60 Hz. Frame 0 is the state after `new`, frame N the state after N steps.
-- `src/lib.rs` is the game, a `World` that implements the engine's `Game`, whose `NAME` is `landho` and `TITLE` `Land Ho!`. `tuning.toml` holds its tuning, `bg_color = "#202838"`, the clear color. Asset files go in `assets/`, which does not exist yet.
+- `src/lib.rs` is the game, a `World` that implements the engine's `Game`, whose `NAME` is `landho` and `TITLE` `Land Ho!`: the deck, the plane's approach and catch, the rope, going limp, damage and pay. `src/rope.rs` is the rope that is drawn, a decoration (the engine's `Decor`) that nothing reads. `tuning.toml` holds every number a person tunes, each with a comment. `assets/palette.txt` is the palette, six ramps of five and the sky.
 - The buttons are `left`, `right`, `up`, `down`, `a`, `b` and `start`. In the window: arrows or WASD, Space or Z for `a`, X for `b`, Enter for `start`. Game code reads `Input`, never keys. Name a button in the game's text as `{a}`, `{b}` or `{start}`, never as a key, so a player on a gamepad reads its own buttons; a line of what the buttons do is the engine's `HintBar` ("Teaching the controls" in the engine's docs/guide.md). A tutorial is the engine's `Lesson` steps and `Lessons` in the state ("Lessons" there), never hand-made flags.
-- The mouse is read only by a game that sets `Game::POINTER`: then `Input` has the left, right and middle buttons and the pointer in canvas pixels, and scripts write it as `mouse_left@120,40`. A game that turns its view with the mouse sets `Game::LOOK` instead, never both: the window holds the mouse, `input.look` is how far it moved in the step, there is no pointer, and scripts write a move as `~dx,dy`. This game is to be one of those (docs/design.md, decision 3). The guide has the rest.
-- `tests/dependencies.rs` checks the dependencies, and `tests/world.rs` the assets folder and the cleared canvas.
+- The mouse is read only by a game that sets `Game::POINTER`: then `Input` has the left, right and middle buttons and the pointer in canvas pixels, and scripts write it as `mouse_left@120,40`. A game that turns its view with the mouse sets `Game::LOOK` instead, never both: the window holds the mouse, `input.look` is how far it moved in the step, there is no pointer, and scripts write a move as `~dx,dy`. This game is one of those (docs/design.md, decision 3): the mouse turns and tilts a camera behind the player's shoulder, and the arrows walk the way the view faces. The guide has the rest.
+- `tests/dependencies.rs` checks the dependencies, `tests/world.rs` the assets folder and what the picture shows, and `tests/round.rs` a round: a plane no one ties is lost, a player who ties on is yanked limp and the plane is caught and pays, letting go, standing again, a knock, the phases, and three lost planes ending the run.
 - `Cargo.toml` pins the engine's commit in `[workspace.metadata.engine] rev`, and `.github/workflows/ship.yml` builds the game on GitHub for Windows, Linux and the browser from it.
 - `NOTES.md` is what changed for the players, which each release carries and the launcher and the games page show: a draft under `# Next`, then each release's notes, newest first. The guide's "Release notes" has its shape.
 
@@ -42,7 +42,7 @@ The game is a co-op physics game for two to six players who stop landing planes 
 
 - `cargo test`: every test of the game.
 - `cargo lint`: clippy on the game and its tools with warnings as errors. It enforces the bans that keep game code deterministic.
-- `cargo sim run --input "right:40 right+a:20"`: run a script headless. It prints the frames and the hash, and writes the state, the events and the replay in `out/sim`. `--get PATH` prints one field of the end state, `--events all` the events.
+- `cargo sim run --input "wait:430 a wait:400"`: run a script headless; this one ties the rope as the plane passes the player, at frame 431, and is dragged until the plane is caught. `~dx,dy` moves the mouse: `~1047,0:1` turns the player half round. It prints the frames and the hash, and writes the state, the events and the replay in `out/sim`. `--get PATH` prints one field of the end state, `--events all` the events.
 - `cargo sim run --input "right:40" --shot end`: the same with a ×2 PNG of the end frame in `out/sim`. `--sheet every:10` puts up to 16 frames on one sheet, and `--pick X,Y` names every draw command that wrote that pixel.
 - `cargo play`: the window, to play. R resets, F12 bookmarks the frame on screen, Esc quits. It applies edits to `tuning.toml` and the asset files as they are saved. An agent that opens it gives it `--out out/test/NAME`.
 - Saving: when the game first saves, set `const SLOTS: u32 = 3;` and give `fn summary`, so the shipped player opens on a title screen with `Continue`, `New game`, `Load` and `Delete` (the engine's A147, "Save slots and the title screen" in its guide).
