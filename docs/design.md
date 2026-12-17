@@ -142,7 +142,7 @@ Decided:
 
 What the engine's pull says of decision 5: "each moment a line's pull is above what its airframe takes" is a load that lasts, which a joint reads right. A chain's yank is a jolt, which a joint mostly does not read, so the yank's cost comes from the plane's change of speed in a step, which is the impact half of the sum.
 
-Decisions 1 and 2 did not wait on the engine: A167, A168, A171 and A172 are built there, as of its commit fe9a48c of 2026-12-16, which is not pushed, so this repository's pin for CI is still an older commit and CI cannot build a game that uses them until the owner pushes the engine and `cargo ship pin` is run here.
+Decisions 1 and 2 did not wait on the engine: A167, A168, A171 and A172 are built there, as of its commit fe9a48c of 2026-12-16, which origin has. The owner pinned this repository at the engine's 435d268 on 2026-12-16, which was not yet pushed that day, so CI cannot check it out until the engine is pushed.
 
 ## The first milestone, as built
 
@@ -159,4 +159,4 @@ What a catch does, from the tests and runs of the build: untouched, the plane ro
 
 Where it is not what decision 4 says. The plane's mass is ten players, near a real biplane's, but its landing speed is 12.5 m/s, half a real biplane's, and gravity is 2.5 times Earth's, as in the engine's toys, so that one player's drag stops it on a 75 m deck: at real speed and gravity no person stops a biplane on any deck. Each is a line of `tuning.toml`, and so are the frictions, the thresholds and the camera.
 
-Checked: `cargo test` and `cargo lint`; `cargo sim fuzz` over 200 runs with every frame checked; `cargo sim check` and `cargo ship check-wasm` on a full catch, 831 frames, the wasm32 build matching the native one in state and picture at every frame; and a contact sheet of a catch looked at by the agent. Not checked: the window with a real mouse, and whether being dragged is funny, which is the first question and the owner's.
+Checked: `cargo test` and `cargo lint`; `cargo sim fuzz` over 200 runs with every frame checked; `cargo sim check` and `cargo ship check-wasm` on a full catch, 831 frames, the wasm32 build matching the native one in state and picture at every frame; and a contact sheet of a catch looked at by the agent. The owner played it in the window on 2026-12-16: tying with Space and Z works once standing within reach of the hook, which the owner first missed; the plane knocks the player over; a plane stopped pays, and one off the deck falls and pays nothing. Not yet said: whether being dragged is funny, which is the first question.
