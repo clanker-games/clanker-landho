@@ -16,9 +16,11 @@ v0.3, dated today, and commits nothing. -->
 - Lying limp, your arms, legs and head flop about as you are dragged.
 - As the plane comes in, the hint tells you to get by its hook, and you can tie on from a few steps away.
 - Walk away from a stopped plane and you lean on the rope: no one tows a plane back by hand.
+- The plunger gun: click to shoot a plunger where the reticle looks, and it sticks with a line back to you. Hold the click to reel yourself in, or press {b} to drop it. Stick it to the plane and hang on.
 
 ## Interface
 
 - The mouse turns and tilts the view over your shoulder, and the arrows walk the way you face.
+- A reticle in the middle of the screen lights up and names what you're aiming at when it's in range.
 
 ## Fixes

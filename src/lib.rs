@@ -17,6 +17,11 @@
 //! hangs, drapes on the deck, snags and trips a player it whips into
 //! (decision 1).
 //!
+//! The plunger gun fires where the reticle in the middle of the picture
+//! looks: a click shoots a plunger that sticks to what it hits and pays out a
+//! line back to the player, holding the click reels it in, and `b` drops it
+//! (the first two of the gun's uses in docs/design.md).
+//!
 //! The player is drawn as a figure of six boxes, and while they lie limp as a
 //! ragdoll that flops over the capsule, a decoration, [`ragdoll::Ragdoll`]
 //! (decision 2).
@@ -56,16 +61,23 @@ pub const ROPE: Color = Color::hex(0x8f_6a_43);
 pub const DARK: Color = Color::hex(0x2f_34_3d);
 pub const HUD_INK: Color = Color::hex(0xfb_e6_9b);
 pub const HUD_SHADE: Color = Color::hex(0x2f_34_3d);
+pub const RETICLE_OFF: Color = Color::hex(0xae_b5_bf);
 
 /// The ids of the bodies.
 pub const DECK: u32 = 0;
 pub const ISLAND: u32 = 1;
 pub const PLAYER: u32 = 2;
 pub const PLANE: u32 = 3;
+pub const PLUNGER: u32 = 4;
 
 /// The id of the joint that carries the pull: the rope from the player to
 /// the plane.
 pub const LINE: u32 = 1;
+/// The plunger's line to the player, and the weld that sticks it.
+pub const PLUNGER_LINE: u32 = 2;
+pub const PLUNGER_STICK: u32 = 3;
+/// The plunger, a ball.
+pub const PLUNGER_RADIUS: f32 = 1.5;
 
 /// The chain over the rope: its links, boxes along their length, the bodies
 /// [`LINK_IDS`], and the ball joints that hold them, the first to the player
@@ -142,6 +154,13 @@ pub struct Tuning {
     pub link_density: f32,
     pub link_friction: f32,
     pub trip_speed: f32,
+    pub plunger_speed: f32,
+    pub plunger_range: f32,
+    pub plunger_frames: u32,
+    pub plunger_slack: f32,
+    pub reel_speed: f32,
+    pub reel_min: f32,
+    pub reel_strength: f32,
     pub reach: f32,
     pub ready_reach: f32,
     pub limp_pull: f32,
@@ -206,6 +225,18 @@ pub enum Phase {
     Results,
 }
 
+/// Where the plunger is.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum Plunger {
+    /// In the gun.
+    Held,
+    /// In flight since the step `since`, its line paying out.
+    Flying { since: u32 },
+    /// Stuck to body `to`, its line `length` long.
+    Stuck { to: u32, length: f32 },
+}
+
 /// How a round ended.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Outcome {
@@ -223,6 +254,8 @@ pub struct Done {
     pub limp: bool,
     pub knocked: bool,
     pub tripped: bool,
+    pub shot: bool,
+    pub stuck: bool,
     pub caught: bool,
     pub lost: bool,
 }
@@ -247,6 +280,14 @@ pub enum Event {
     Knocked,
     /// The chain whipped into the player's legs and tripped them.
     Tripped,
+    /// The player shot the plunger.
+    Shot,
+    /// The plunger stuck to a body.
+    Stuck { to: u32 },
+    /// It hit nothing in its time, or fell in the sea, and is back in the gun.
+    Missed,
+    /// The player dropped it, or what it stuck to is gone.
+    Dropped,
     /// The player is on their feet again.
     Stood,
     /// The player went into the sea and is back where they started.
@@ -271,8 +312,13 @@ pub struct World {
     /// and how far the view tilts down from level, negative up.
     pub heading: f32,
     pub tilt: f32,
-    /// Whether `a` was held last step: a tie or a let go needs a fresh press.
+    /// Whether `a`, the left click and `b` were held last step: each of what
+    /// they do but the reel needs a fresh press.
     pub held_a: bool,
+    pub held_click: bool,
+    pub held_b: bool,
+    /// The plunger gun's plunger.
+    pub plunger: Plunger,
     /// Whether the rope is tied, the step it was tied at, and its length: the
     /// tuning's, or the distance it was tied across when that is longer.
     pub tied: bool,
@@ -423,11 +469,48 @@ impl World {
         self.physics.mass(PLAYER).unwrap_or(0.0) * self.tuning.gravity
     }
 
-    /// What the rope carries, as a share of the player's weight; 0 untied.
+    /// What the rope or the plunger's line carries, the more, as a share of
+    /// the player's weight; 0 with neither.
     pub fn pull(&self) -> f32 {
-        match self.physics.joint(LINE) {
-            Some(line) => line.pull / self.weight().max(f32::MIN_POSITIVE),
-            None => 0.0,
+        let most = [LINE, PLUNGER_LINE]
+            .into_iter()
+            .filter_map(|id| self.physics.joint(id))
+            .map(|line| line.pull)
+            .fold(0.0, f32::max);
+        most / self.weight().max(f32::MIN_POSITIVE)
+    }
+
+    /// What the middle of the picture looks at within the plunger's range,
+    /// past the player: what the reticle locks on.
+    /// The plunger out is looked through.
+    pub fn aim(&self) -> Option<RayHit3> {
+        let eye = self.eye();
+        let far = eye + self.facing() * self.tuning.plunger_range;
+        let hit = self.physics.ray(eye, far, Some(PLAYER))?;
+        if hit.body != PLUNGER {
+            return Some(hit);
+        }
+        let past = hit.at + self.facing() * (PLUNGER_RADIUS * 2.0 + 0.1);
+        self.physics.ray(past, far, Some(PLAYER))
+    }
+
+    /// Where the plunger leaves the gun: at the player's chest, just past the
+    /// capsule the way they face.
+    pub fn muzzle(&self) -> Vec3 {
+        let forward = Vec2::from_angle(self.heading);
+        let clear = PLAYER_RADIUS + PLUNGER_RADIUS + 1.0;
+        self.player().pos + vec3(forward.x * clear, forward.y * clear, EYE / 2.0)
+    }
+
+    /// The name of a body, for the HUD.
+    pub fn name_of(id: u32) -> &'static str {
+        match id {
+            DECK => "DECK",
+            ISLAND => "ISLAND",
+            PLANE => "PLANE",
+            PLUNGER => "PLUNGER",
+            id if is_link(id) => "CHAIN",
+            _ => "SOMETHING",
         }
     }
 
@@ -556,6 +639,190 @@ impl World {
             return force;
         }
         force - away * along
+    }
+
+    /// The plunger gun, before the physics steps: a fresh click shoots, a
+    /// click held on a stuck plunger reels its line in, and a fresh `b` drops
+    /// it. Limp, the player does none of it.
+    fn gun(&mut self, input: &Input, events: &mut Vec<Event>) {
+        let (click, drop) = (input.mouse_left && !self.held_click, input.b && !self.held_b);
+        self.held_click = input.mouse_left;
+        self.held_b = input.b;
+        if self.limp > 0 {
+            return;
+        }
+        match self.plunger {
+            Plunger::Held if click => self.shoot(events),
+            Plunger::Held => {}
+            _ if drop => {
+                self.drop_plunger();
+                events.push(Event::Dropped);
+            }
+            Plunger::Stuck { to, length } if input.mouse_left => self.reel(to, length),
+            _ => {}
+        }
+    }
+
+    /// A held click winches the player along the plunger's line toward
+    /// where it is stuck, a force toward the reel's speed no more than its
+    /// strength, and the same force the other way on what it is stuck to if
+    /// that moves: a grapple to a fixed thing, a tug of war with the plane.
+    /// The line takes in what slack that makes, to its shortest.
+    fn reel(&mut self, to: u32, length: f32) {
+        let tuning = &self.tuning;
+        let (Some(line), Some(mass)) = (self.physics.joint(PLUNGER_LINE), self.physics.mass(PLAYER))
+        else {
+            return;
+        };
+        let (from, anchor) = (line.from, line.to);
+        let gap = anchor - from;
+        let far = gap.length();
+        if far <= tuning.reel_min {
+            return;
+        }
+        let toward = gap * (1.0 / far);
+        let along = self.player().vel.dot(toward);
+        // Slower over the last stretch, so the player comes to the end of the
+        // line and does not swing past it.
+        let speed = tuning.reel_speed.min((far - tuning.reel_min) * 4.0);
+        let wanted = (speed - along).max(0.0) * (mass / DT);
+        let force = toward * wanted.min(tuning.reel_strength * self.weight());
+        self.physics.force(PLAYER, force, None);
+        self.physics.force(to, force * -1.0, Some(anchor));
+        let taken = (far + 1.0).clamp(tuning.reel_min, length);
+        if taken < length {
+            self.line_plunger(to, taken);
+        }
+    }
+
+    /// The plunger shot from the muzzle to land where the reticle looks, or
+    /// at the end of its range: aimed above it by as much as gravity takes
+    /// in the flight, so it falls onto the place.
+    fn shoot(&mut self, events: &mut Vec<Event>) {
+        let tuning = &self.tuning;
+        let target = match self.aim() {
+            Some(hit) => hit.at,
+            None => self.eye() + self.facing() * tuning.plunger_range,
+        };
+        let from = self.muzzle();
+        let gap = target - from;
+        let time = (gap.length() / tuning.plunger_speed.max(1.0)).max(DT);
+        let vel = gap * (1.0 / time) + vec3(0.0, 0.0, 0.5 * tuning.gravity * time);
+        let plunger = NewBody3::dynamic(
+            Shape3::Ball {
+                radius: PLUNGER_RADIUS,
+            },
+            from,
+        )
+        .velocity(vel)
+        .density(2.0)
+        .bullet();
+        self.physics.add(PLUNGER, plunger);
+        self.plunger = Plunger::Flying { since: self.frame };
+        self.done.shot = true;
+        events.push(Event::Shot);
+    }
+
+    /// The plunger's line, `length` long, from the player to where the
+    /// plunger is stuck on body `to`. It is tied to that body and not to the
+    /// plunger, which is light: a rope pulling on a light body welded to a
+    /// heavy one bends it back and forth between them and moves the player
+    /// hardly at all.
+    fn line_plunger(&mut self, to: u32, length: f32) {
+        let (Some(plunger), from) = (self.physics.body(PLUNGER), self.player().pos) else {
+            return;
+        };
+        let at = plunger.pos;
+        self.physics.unjoin(PLUNGER_LINE);
+        let line = NewJoint3::rope(PLAYER, from, Some(to), at, length);
+        if self.physics.join(PLUNGER_LINE, line) {
+            self.plunger = Plunger::Stuck { to, length };
+        }
+    }
+
+    /// After the step: a flying plunger that touched a body other than the
+    /// player sticks to it, a little slack in its line, and one out of time
+    /// or in the sea is back in the gun; a stuck one whose body is gone drops.
+    fn plunger_lands(&mut self, hits: &[Hit3], events: &mut Vec<Event>) {
+        match self.plunger {
+            Plunger::Flying { since } => {
+                let touched = hits.iter().find_map(|hit| match (hit.a, hit.b) {
+                    (PLUNGER, other) | (other, PLUNGER) if other != PLAYER => Some(other),
+                    _ => None,
+                });
+                let Some(plunger) = self.physics.body(PLUNGER) else {
+                    self.plunger = Plunger::Held;
+                    return;
+                };
+                let at = plunger.pos;
+                let stuck = touched.is_some_and(|to| self.stick(to, events));
+                let spent = self.frame >= since + self.tuning.plunger_frames || at.z < FALL_Z;
+                if !stuck && spent {
+                    self.drop_plunger();
+                    events.push(Event::Missed);
+                }
+            }
+            Plunger::Stuck { .. } => {
+                if self.physics.joint(PLUNGER_STICK).is_none() {
+                    self.drop_plunger();
+                    events.push(Event::Dropped);
+                }
+            }
+            Plunger::Held => {}
+        }
+    }
+
+    /// The plunger back in the gun, its weld gone with it and its line, which
+    /// is tied to what it stuck to, taken away.
+    fn drop_plunger(&mut self) {
+        self.physics.remove(PLUNGER);
+        self.physics.unjoin(PLUNGER_LINE);
+        self.plunger = Plunger::Held;
+    }
+
+    /// Before the step: a flying plunger that would meet a body other than
+    /// the player within the step sticks where it meets it, as a plunger does,
+    /// and does not skid on along it for the rest of the step.
+    fn plunger_flies(&mut self, events: &mut Vec<Event>) {
+        let Plunger::Flying { .. } = self.plunger else {
+            return;
+        };
+        let Some(plunger) = self.physics.body(PLUNGER) else {
+            return;
+        };
+        let (pos, vel) = (plunger.pos, plunger.vel);
+        let speed = vel.length();
+        if speed <= 0.0 {
+            return;
+        }
+        let ahead = vel * (1.0 / speed) * (speed * DT + PLUNGER_RADIUS);
+        let Some(hit) = self.physics.ray(pos, pos + ahead, Some(PLUNGER)) else {
+            return;
+        };
+        if hit.body == PLAYER {
+            return;
+        }
+        let at = hit.at + hit.normal * PLUNGER_RADIUS;
+        self.physics.place(PLUNGER, at, Turn3::NONE);
+        self.physics.set_velocity(PLUNGER, Vec3::ZERO);
+        self.stick(hit.body, events);
+    }
+
+    /// The flying plunger stuck to body `to` where it is, a little slack in
+    /// its line.
+    fn stick(&mut self, to: u32, events: &mut Vec<Event>) -> bool {
+        let Some(plunger) = self.physics.body(PLUNGER) else {
+            return false;
+        };
+        let at = plunger.pos;
+        if !self.physics.join(PLUNGER_STICK, NewJoint3::weld(PLUNGER, Some(to))) {
+            return false;
+        }
+        let length = (at - self.player().pos).length() + self.tuning.plunger_slack;
+        self.line_plunger(to, length);
+        self.done.stuck = true;
+        events.push(Event::Stuck { to });
+        true
     }
 
     /// The length of each link of the chain laid at the last tie.
@@ -697,7 +964,8 @@ impl World {
             0
         };
         let yank = (self.player().vel - self.player_vel).length();
-        let yanked = self.tied && yank > self.tuning.yank_speed;
+        let on_a_line = self.tied || matches!(self.plunger, Plunger::Stuck { .. });
+        let yanked = on_a_line && yank > self.tuning.yank_speed;
         if self.over >= self.tuning.limp_hold || yanked {
             self.go_limp();
             events.push(Event::Limp);
@@ -711,6 +979,9 @@ impl World {
         }
         if self.tied {
             self.let_go();
+        }
+        if self.plunger != Plunger::Held {
+            self.drop_plunger();
         }
         self.stand(START);
         events.push(Event::Fell);
@@ -747,8 +1018,13 @@ impl World {
         if jolt > tuning.jolt_free {
             self.damage += (jolt - tuning.jolt_free) * tuning.jolt_cost;
         }
-        if let (Some(line), Some(mass)) = (self.physics.joint(LINE), self.physics.mass(PLANE)) {
-            let strain = line.pull / (mass * tuning.gravity).max(f32::MIN_POSITIVE);
+        let on_plane = matches!(self.plunger, Plunger::Stuck { to: PLANE, .. });
+        let pulls = (self.physics.joint(LINE).map(|line| line.pull))
+            .into_iter()
+            .chain(on_plane.then(|| self.physics.joint(PLUNGER_LINE)).flatten().map(|line| line.pull))
+            .reduce(|a, b| a + b);
+        if let (Some(pull), Some(mass)) = (pulls, self.physics.mass(PLANE)) {
+            let strain = pull / (mass * tuning.gravity).max(f32::MIN_POSITIVE);
             if strain > tuning.airframe {
                 self.damage += (strain - tuning.airframe) * tuning.strain_cost * DT;
             }
@@ -759,6 +1035,9 @@ impl World {
         if pos.z < FALL_Z {
             self.physics.remove(PLANE);
             self.remove_chain();
+            if on_plane {
+                self.drop_plunger();
+            }
             self.tied = false;
             self.lost += 1;
             self.done.lost = true;
@@ -801,6 +1080,9 @@ impl World {
     fn next_round(&mut self, events: &mut Vec<Event>) {
         self.physics.remove(PLANE);
         self.remove_chain();
+        if self.plunger != Plunger::Held {
+            self.drop_plunger();
+        }
         self.tied = false;
         self.outcome = None;
         if self.lost >= LIVES {
@@ -896,15 +1178,67 @@ impl World {
         }
     }
 
+    /// The reticle in the middle of the picture, where the plunger goes: a
+    /// cross, light with corners round it when it locks on something in
+    /// range, and the name of what. None while limp.
+    fn draw_reticle(&self, d: &mut DrawList) {
+        if self.limp > 0 {
+            return;
+        }
+        let middle = vec2(CANVAS_SIZE.0 as f32 / 2.0, CANVAS_SIZE.1 as f32 / 2.0);
+        let aim = self.aim();
+        let ink = if aim.is_some() { HUD_INK } else { RETICLE_OFF };
+        let arms = [
+            Rect::new(middle.x - 7.0, middle.y - 1.0, 5.0, 2.0),
+            Rect::new(middle.x + 2.0, middle.y - 1.0, 5.0, 2.0),
+            Rect::new(middle.x - 1.0, middle.y - 7.0, 2.0, 5.0),
+            Rect::new(middle.x - 1.0, middle.y + 2.0, 2.0, 5.0),
+        ];
+        for arm in arms {
+            let shade = Rect::new(arm.x - 1.0, arm.y - 1.0, arm.w + 2.0, arm.h + 2.0);
+            d.rect(shade, HUD_SHADE).tag("reticle", 0);
+        }
+        for arm in arms {
+            d.rect(arm, ink).tag("reticle", 0);
+        }
+        let Some(hit) = aim else {
+            return;
+        };
+        for (x, y) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+            let corner = middle + vec2(x * 11.0, y * 11.0);
+            let across = Rect::new(corner.x.min(corner.x - x * 4.0), corner.y - 1.0, 5.0, 2.0);
+            let down = Rect::new(corner.x - 1.0, corner.y.min(corner.y - y * 4.0), 2.0, 5.0);
+            d.rect(across, ink).tag("reticle", 1);
+            d.rect(down, ink).tag("reticle", 1);
+        }
+        let name = World::name_of(hit.body);
+        let width = name.len() as f32 * 8.0;
+        d.text(vec2(middle.x - width / 2.0, middle.y + 16.0), name, ink)
+            .tag("reticle", 2);
+    }
+
     /// What the buttons do now, for the hint bar.
     pub fn hints(&self) -> Vec<Hint> {
-        let mut hints = vec![Hint::note("arrows walk, the mouse looks")];
+        let mut hints = Vec::new();
         if self.tied {
             hints.push(Hint::key(buttons::A, "let go"));
         } else if self.can_tie() {
             hints.push(Hint::key(buttons::A, "tie the rope"));
         } else if self.hook_near() {
             hints.push(Hint::note("get by the hook to tie"));
+        }
+        if self.limp == 0 {
+            match self.plunger {
+                Plunger::Held => hints.push(Hint::key("click", "shoot")),
+                Plunger::Flying { .. } => {}
+                Plunger::Stuck { .. } => {
+                    hints.push(Hint::key("hold click", "reel"));
+                    hints.push(Hint::key(buttons::B, "drop"));
+                }
+            }
+        }
+        if hints.len() <= 1 && !self.hook_near() {
+            hints.insert(0, Hint::note("arrows walk, mouse looks"));
         }
         BAR.fit(hints)
     }
@@ -944,6 +1278,9 @@ impl Game for World {
             heading: START_HEADING,
             tilt: 0.1,
             held_a: false,
+            held_click: false,
+            held_b: false,
+            plunger: Plunger::Held,
             tied: false,
             tied_at: 0,
             tied_length: 0.0,
@@ -973,10 +1310,13 @@ impl Game for World {
             self.tie_or_cut(events);
         }
         self.held_a = input.a;
+        self.gun(input, events);
+        self.plunger_flies(events);
         self.walk(input);
 
         let hits = self.physics.step();
 
+        self.plunger_lands(&hits, events);
         self.knocks(&hits, events);
         self.hold_or_fall(events);
         self.run_round(events);
@@ -1072,6 +1412,21 @@ impl Game for World {
             }
         }
 
+        // The plunger, a dark cup, and its line while it is stuck.
+        if let Some(plunger) = self.physics.body(PLUNGER) {
+            let side = PLUNGER_RADIUS * 2.0;
+            d.block(plunger.pos, vec3(side, side, side), DARK)
+                .orient(plunger.turn)
+                .tag("plunger", PLUNGER);
+        }
+        if let Some(line) = self.physics.joint(PLUNGER_LINE) {
+            let gap = line.to - line.from;
+            let middle = line.from + gap * 0.5;
+            d.block(middle, vec3(gap.length().max(0.5), 0.8, 0.8), ROPE)
+                .orient(along(gap))
+                .tag("plunger_line", PLUNGER_LINE);
+        }
+
         // The chain, each link as its body lies.
         let size = vec3(self.link_length(), LINK_SIDE, LINK_SIDE);
         for link in (self.physics.bodies()).filter(|body| is_link(body.id)) {
@@ -1101,6 +1456,13 @@ impl Game for World {
             d.text_scaled(vec2(12.0, 34.0), state, TEXT_SCALE, HUD_INK)
                 .tag("hud", 0);
         }
+        // What the plunger holds, low on the left, clear of the banner.
+        if let Plunger::Stuck { to, length } = self.plunger {
+            let meters = (length / UNITS_PER_METER).round() as u32;
+            let line = format!("PLUNGER ON {}  {meters}M", World::name_of(to));
+            d.text_scaled(vec2(12.0, 312.0), line, TEXT_SCALE, HUD_INK)
+                .tag("hud", 1);
+        }
         if let Some(banner) = self.banner() {
             let cell = 8.0 * TEXT_SCALE as f32;
             let width = buttons::shown_len(&banner) as f32 * cell;
@@ -1112,6 +1474,7 @@ impl Game for World {
             .tag("hud", 0);
             d.text_scaled(at, banner, TEXT_SCALE, HUD_INK).tag("hud", 0);
         }
+        self.draw_reticle(d);
         BAR.draw(&self.hints(), d);
     }
 
@@ -1146,6 +1509,22 @@ impl Game for World {
             return Err(format!(
                 "{links} links with the chain there {} and tied {}",
                 self.chain, self.tied
+            ));
+        }
+        let joints = (
+            self.physics.body(PLUNGER).is_some(),
+            self.physics.joint(PLUNGER_STICK).is_some(),
+            self.physics.joint(PLUNGER_LINE).is_some(),
+        );
+        let wanted = match self.plunger {
+            Plunger::Held => (false, false, false),
+            Plunger::Flying { .. } => (true, false, false),
+            Plunger::Stuck { .. } => (true, true, true),
+        };
+        if joints != wanted {
+            return Err(format!(
+                "the plunger is {:?} with its body, weld and line there {joints:?}",
+                self.plunger
             ));
         }
         if self.player().upright != (self.limp == 0) {
@@ -1192,6 +1571,8 @@ impl Game for World {
         goals.reach("limp", self.done.limp);
         goals.reach("knocked", self.done.knocked);
         goals.reach("tripped", self.done.tripped);
+        goals.reach("shot", self.done.shot);
+        goals.reach("stuck", self.done.stuck);
         goals.reach("caught", self.done.caught);
         goals.reach("lost", self.done.lost);
     }
@@ -1225,7 +1606,14 @@ impl Game for World {
         let frames = rng.range_i32(10, 90);
         let turn = rng.range_i32(-60, 61);
         let tie = if rng.range_i32(0, 3) == 0 { "a " } else { "" };
-        let script = format!("~{turn},0:5 {tie}{held}:{frames}");
+        let tilt = rng.range_i32(-40, 120);
+        let gun = match rng.range_i32(0, 6) {
+            0 => "mouse_left ".to_string(),
+            1 => format!("mouse_left:{} ", rng.range_i32(30, 90)),
+            2 => "b ".to_string(),
+            _ => String::new(),
+        };
+        let script = format!("~{turn},{tilt}:5 {tie}{gun}{held}:{frames}");
         let script = Script::parse_inline(&script)
             .unwrap_or_else(|error| panic!("a walk is a script: {error:?}"));
         Some(Move::new(script).rest(30))

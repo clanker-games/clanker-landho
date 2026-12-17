@@ -52,7 +52,7 @@ fn the_banner_calls_the_plane_and_the_hint_bar_says_what_a_does() {
         Some("INCOMING: BIPLANE. ROUTINE.")
     );
     let line = BAR.line(&world.hints(), Device::Keyboard);
-    assert_eq!(line, "arrows walk, the mouse looks");
+    assert_eq!(line, "arrows walk, mouse looks  click shoot");
 
     let mut list = DrawList::new();
     world.draw(&mut list);
