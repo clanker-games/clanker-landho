@@ -45,3 +45,7 @@ camera_back = 100.0       # units the camera stands behind the player's head
 camera_up = 16.0          # units the camera stands above the player's head
 shoulder = 16.0           # units the camera stands to the player's right
 view_angle = 1.0          # radians from the top of the canvas to the bottom
+shadow_reach = 360.0      # units each way of where the camera looks that shadows are cast in
+haze_from = 300.0         # units from the eye where the haze starts
+haze_full = 3000.0        # units from the eye where the haze is its most
+haze_most = 230           # the most of the haze, of 255

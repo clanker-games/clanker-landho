@@ -194,3 +194,20 @@ Built on 2026-12-16 on the owner's "lets add the plunger and a reticle so i can 
 - The mouse buttons have no gamepad buttons yet: a player on a pad cannot shoot.
 
 Checked: `cargo test` and `cargo lint`; `cargo sim check` and `cargo ship check-wasm` on a run that shoots the plane and reels, 841 frames; `cargo sim fuzz` over 200 runs with no violation, the plunger shot in 198 and stuck in 182; and frames of a shot, a reel and a catch by the plunger looked at by the agent. Not yet played by the owner.
+
+## The scene's light, as built
+
+Built on 2026-12-17 on the owner's "Light Land Ho!", with the engine's shadows (A170) and its light for a scene with no patterns (A175), which the pin now has: the engine's 56a0c10, where it was 435d268.
+
+- **A sun off the starboard bow**, `LIGHT` in `src/lib.rs`, the way to it (0.5, 0.7, 1.1). It is behind a player who faces the stern, so a plane coming in is lit on the side they see, and it is on the island's side, so the island's shadow lies across the deck, some 95 units long, and its wall toward the deck is in shade.
+- **Soft light**: a face is lit by a place between two colors of its ramp, so each face of the plane as it tips, of a ragdoll and of a link has a shade of its own. The deck's top is a little over one step up from its steel, where it was two and the ramp's last color.
+- **Warm and cool**: a face toward the sun is mixed toward a warm color, one turned from it, or in shadow, toward a cool blue.
+- **Shadows** of the plane, the player, the ragdoll, the chain, the plunger and its line, the island and the ship; the sea casts none. They are worked out within `shadow_reach`, 360 units, each way of where the camera looks, on a picture of 512 a side, so an edge is in steps of 1.4 units; a longer reach has coarser steps, and past it nothing is in shadow.
+- **A sky** from a deep blue overhead to a pale horizon, and **a haze** of the horizon's color from `haze_from`, 300 units, to `haze_full`, 3,000, so the sea fades into the sky where it showed its far edge as a line.
+- **The island is drawn in the deck's steel**, where it was the hull's darker color. That color is one from the dark end of the steel ramp, so in shade it had nowhere to go and the island was a black block. The palette holds 31 of its 32 colors, so the hull cannot have a ramp of its own; the hull itself, under the deck, is as it was.
+
+Not built: **baked light** (the engine's A176), which the agent had suggested for the deck and the island. Only a mesh takes it, and the deck and the island are boxes, so the deck would become some 2,000 triangles for one thing: a darker band, at most 40 units wide, on the deck at the island's foot, most of it inside the island's own shadow. On a flat deck, where every triangle has the same light, a value a triangle would also show the triangles. It is worth building when the deck has things that hide the sky: an island with an overhang, a gun tub, crates, a hangar's mouth.
+
+What it costs: a frame of a round took 0.54 ms to draw before and takes 4.43 ms now, the median over the 831 frames of a tie and a drag at 640×360 in a release build on this machine, most of it the shadows. A browser is slower than that.
+
+Checked: `cargo test`, with three tests of the picture in `tests/world.rs`, the sky and the haze by their pixels and the shadows on the deck by `seen`, and `cargo lint`; `cargo ship check-wasm` on the tie and the drag, 831 frames, state and picture as the native build's; and stills of the start, the plane on the deck, a drag and the island looked at by the agent. Not yet seen by the owner in a window: whether a shadow's edge crawls as the view turns, whether the chain's thin shadow flickers, and whether the figure standing in the island's shadow is too dull.

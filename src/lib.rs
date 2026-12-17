@@ -26,6 +26,11 @@
 //! ragdoll that flops over the capsule, a decoration, [`ragdoll::Ragdoll`]
 //! (decision 2).
 //!
+//! The scene is drawn by its light (the engine's A170 and A175): a sun off the
+//! starboard bow, [`LIGHT`], each face lit softly along its ramp, warm in the
+//! light and cool in the shade, shadows of everything but the sea, a sky that
+//! pales to the horizon and a haze that takes the far sea into it.
+//!
 //! Its tuning is `tuning.toml`, its palette `assets/palette.txt`, and its
 //! tests are in `tests/`. `cargo sim` runs it headless; `cargo play` opens its
 //! window.
@@ -48,9 +53,25 @@ pub const CANVAS_SIZE: (u32, u32) = (640, 360);
 /// A unit is a canvas pixel seen from above; a meter is 16 of them.
 pub const UNITS_PER_METER: f32 = 16.0;
 
-/// The colors, each the middle of a ramp of the palette but the sky and the
-/// HUD's ink.
-pub const SKY: Color = Color::hex(0xa8_d4_f0);
+/// The scene's light (the engine's rules 44 and 51): the way to the sun,
+/// its length the steps along a ramp a face square to it is lit by. It stands
+/// off the starboard bow, behind a player who faces the stern, so what comes
+/// in over the stern is lit on the side they see, and the island's shadow
+/// lies across the deck.
+pub const LIGHT: Vec3 = vec3(0.5, 0.7, 1.1);
+
+/// The warm of the light and the cool of the shade (rule 52), each alpha the
+/// most of its color, of 255.
+/// The shade is a weak one, so a vest seen from its shaded side stays orange.
+pub const WARM: Color = Color::rgba(255, 206, 140, 44);
+pub const COOL: Color = Color::rgba(64, 86, 170, 36);
+
+/// The sky overhead and at the horizon (rule 54). The haze is the horizon's
+/// color, so the sea fades into the sky.
+pub const SKY_TOP: Color = Color::hex(0x5f_9a_e0);
+pub const HORIZON: Color = Color::hex(0xdc_e9_f1);
+
+/// The colors, each the middle of a ramp of the palette but the HUD's ink.
 pub const STEEL: Color = Color::hex(0x62_6a_76);
 pub const HULL: Color = Color::hex(0x46_4c_57);
 pub const PAINT: Color = Color::hex(0xd9_a2_1c);
@@ -189,6 +210,10 @@ pub struct Tuning {
     pub camera_up: f32,
     pub shoulder: f32,
     pub view_angle: f32,
+    pub shadow_reach: f32,
+    pub haze_from: f32,
+    pub haze_full: f32,
+    pub haze_most: u8,
 }
 
 impl Default for Tuning {
@@ -1339,20 +1364,32 @@ impl Game for World {
     }
 
     fn draw(&self, d: &mut DrawList) {
-        d.clear(SKY);
-        d.scene(self.camera());
+        // The scene is drawn by its light (the engine's A175): each face
+        // between two colors of its ramp, warm where the sun is on it and
+        // cool in the shade, a sky that pales to the horizon and a haze that
+        // takes the far sea into it. Everything casts a shadow but the sea.
+        let tuning = &self.tuning;
+        let haze = Color::rgba(HORIZON.r, HORIZON.g, HORIZON.b, tuning.haze_most);
+        d.scene(self.camera())
+            .light(LIGHT)
+            .shadows(tuning.shadow_reach)
+            .soft()
+            .tint(WARM, COOL)
+            .haze(haze, tuning.haze_from, tuning.haze_full)
+            .sky(SKY_TOP, HORIZON);
         d.block(
             vec3(DECK_LENGTH / 2.0, 0.0, SEA_LEVEL - 50.0),
             vec3(6000.0, 6000.0, 100.0),
             SEA,
         )
+        .no_shadow()
         .tag("sea", 0);
         let (center, size) = HULL_BOX;
         d.block(center, size, HULL).tag("hull", 0);
         let (center, size) = DECK_BOX;
         d.block(center, size, STEEL).tag("deck", DECK);
         let (center, size) = ISLAND_BOX;
-        d.block(center, size, HULL).tag("island", ISLAND);
+        d.block(center, size, STEEL).tag("island", ISLAND);
         // The paint: dashes down the middle and a line along each side.
         for dash in 0..14u32 {
             let x = 60.0 + dash as f32 * 80.0;

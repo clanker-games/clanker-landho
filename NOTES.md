@@ -22,5 +22,6 @@ v0.3, dated today, and commits nothing. -->
 
 - The mouse turns and tilts the view over your shoulder, and the arrows walk the way you face.
 - A reticle in the middle of the screen lights up and names what you're aiming at when it's in range.
+- The ship is out under a sun: the plane, the crew, the chain and the island cast shadows on the deck, the sky pales toward the horizon and the far sea fades into it.
 
 ## Fixes
