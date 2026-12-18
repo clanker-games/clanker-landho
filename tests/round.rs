@@ -26,9 +26,9 @@ fn fly(frames: u32, mut pilot: impl FnMut(&World) -> Input) -> (World, Vec<(u32,
 /// `then` is held after the rope is tied.
 fn tie_when_in_reach(then: Input) -> impl FnMut(&World) -> Input {
     move |world: &World| {
-        if world.tied || world.done.tied {
+        if world.crew[0].tied || world.done.tied {
             then
-        } else if world.can_tie() {
+        } else if world.can_tie(0) {
             Input {
                 a: true,
                 ..Input::NONE
@@ -58,8 +58,8 @@ fn a_plane_no_one_ties_rolls_off_the_bow_and_is_lost() {
 #[test]
 fn a_player_who_ties_on_is_dragged_limp_and_the_plane_is_caught_and_pays() {
     let (world, events) = fly(1200, tie_when_in_reach(Input::NONE));
-    let tied = first(&events, |event| matches!(event, Event::Tied));
-    let limp = first(&events, |event| matches!(event, Event::Limp));
+    let tied = first(&events, |event| matches!(event, Event::Tied { seat: 0 }));
+    let limp = first(&events, |event| matches!(event, Event::Limp { seat: 0 }));
     let caught = first(&events, |event| matches!(event, Event::Caught { .. }));
     let (Some(tied), Some(limp), Some(caught)) = (tied, limp, caught) else {
         panic!("tied, limp and caught are not all there: {events:?}");
@@ -79,13 +79,13 @@ fn a_player_who_ties_on_is_dragged_limp_and_the_plane_is_caught_and_pays() {
 #[test]
 fn the_rope_reads_the_pull_and_letting_go_unties_it() {
     let (world, events) = fly(600, |world: &World| {
-        if world.tied && world.frame >= world.tied_at + 20 {
+        if world.crew[0].tied && world.frame >= world.crew[0].tied_at + 20 {
             // A fresh press: let go.
             Input {
-                a: world.frame == world.tied_at + 20,
+                a: world.frame == world.crew[0].tied_at + 20,
                 ..Input::NONE
             }
-        } else if !world.done.tied && world.can_tie() {
+        } else if !world.done.tied && world.can_tie(0) {
             Input {
                 a: true,
                 ..Input::NONE
@@ -95,19 +95,19 @@ fn the_rope_reads_the_pull_and_letting_go_unties_it() {
         }
     });
     assert!(
-        first(&events, |event| matches!(event, Event::Cut)).is_some(),
+        first(&events, |event| matches!(event, Event::Cut { seat: 0 })).is_some(),
         "{events:?}"
     );
-    assert!(!world.tied);
-    assert_eq!(world.pull(), 0.0);
+    assert!(!world.crew[0].tied);
+    assert_eq!(world.pull(0), 0.0);
 }
 
 #[test]
 fn a_limp_player_stands_again_after_a_while() {
     let tuning = Tuning::default();
     let (_, events) = fly(1200, tie_when_in_reach(Input::NONE));
-    let limp = first(&events, |event| matches!(event, Event::Limp)).map(|(frame, _)| *frame);
-    let stood = first(&events, |event| matches!(event, Event::Stood)).map(|(frame, _)| *frame);
+    let limp = first(&events, |event| matches!(event, Event::Limp { seat: 0 })).map(|(frame, _)| *frame);
+    let stood = first(&events, |event| matches!(event, Event::Stood { seat: 0 })).map(|(frame, _)| *frame);
     match (limp, stood) {
         (Some(limp), Some(stood)) => assert_eq!(stood, limp + tuning.limp_frames),
         _ => panic!("limp {limp:?} and stood {stood:?}: {events:?}"),
@@ -152,12 +152,12 @@ fn the_mouse_turns_and_tilts_the_view_and_the_arrows_walk_the_way_it_faces() {
     let world = runner.into_state();
     let start = landho::START;
     // Half a turn and a little: from the stern toward the bow.
-    assert!(world.heading.abs() < 0.1, "heading {}", world.heading);
-    assert!(world.tilt > 0.4, "tilt {}", world.tilt);
+    assert!(world.crew[0].heading.abs() < 0.1, "heading {}", world.crew[0].heading);
+    assert!(world.crew[0].tilt > 0.4, "tilt {}", world.crew[0].tilt);
     assert!(
-        world.player().pos.x > start.x + 20.0,
+        world.player(0).pos.x > start.x + 20.0,
         "{:?}",
-        world.player().pos
+        world.player(0).pos
     );
     assert_eq!(world.phase, Phase::Prep);
 }
@@ -176,7 +176,7 @@ fn a_plane_that_hits_a_standing_player_knocks_them_flat() {
             panic!("frame {}: {problem}", world.frame);
         }
     }
-    assert!(events.contains(&Event::Knocked), "{events:?}");
+    assert!(events.contains(&Event::Knocked { seat: 0 }), "{events:?}");
     assert!(world.done.knocked);
 }
 
@@ -186,9 +186,9 @@ fn the_tie_window_is_long_enough_to_find_and_the_hint_comes_first() {
     // and the frames before that the hint says to get to it.
     let (mut in_reach, mut near, mut near_first) = (0, 0, None);
     let (_, _) = fly(500, |world: &World| {
-        if world.can_tie() {
+        if world.can_tie(0) {
             in_reach += 1;
-        } else if world.hook_near() {
+        } else if world.hook_near(0) {
             near += 1;
             near_first.get_or_insert(world.frame);
         }
@@ -227,7 +227,7 @@ fn a_tied_player_who_walks_away_cannot_tow_the_plane_back() {
             tie_when_in_reach(Input::NONE)(world)
         }
     });
-    assert!(caught_at.is_some() && world.tied, "{events:?}");
+    assert!(caught_at.is_some() && world.crew[0].tied, "{events:?}");
     let (Some(first), Some(least)) = (
         plane_x.first(),
         plane_x.iter().copied().reduce(f32::min),

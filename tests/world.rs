@@ -49,11 +49,13 @@ fn the_banner_calls_the_plane_and_the_hint_bar_says_what_a_does() {
     let tuning = Tuning::default();
     let world = run(&format!("wait:{}", tuning.prep_frames + 10));
     assert_eq!(
-        world.banner().as_deref(),
+        world.banner(0).as_deref(),
         Some("INCOMING: BIPLANE. ROUTINE.")
     );
-    let line = BAR.line(&world.hints(), Device::Keyboard);
-    assert_eq!(line, "arrows walk, mouse looks  click shoot");
+    let line = BAR.line(&world.hints(0), Device::Keyboard);
+    assert_eq!(line, "walk, look about  LMB shoot");
+    let line = BAR.line(&world.hints(0), Device::Pad);
+    assert_eq!(line, "walk, look about  RT  shoot");
 
     let mut list = DrawList::new();
     world.draw(&mut list);

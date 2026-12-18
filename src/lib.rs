@@ -1,9 +1,8 @@
-//! Land Ho!, its first milestone (decision 9 in docs/design.md): one deck, one
-//! box of a plane, one player, a rope tied by walking up and pressing a
-//! button, going limp, and a payout.
+//! Land Ho!: a crew of one to six on a carrier's deck stops a landing plane
+//! with ropes, a plunger gun and their own bodies (docs/design.md).
 //!
 //! A round: a short prep, then the plane comes in over the stern and touches
-//! down rolling up the deck toward the bow. The player walks up to it and ties
+//! down rolling up the deck toward the bow. A player walks up to it and ties
 //! a rope from themselves to its hook with `a`, and holds on: the rope's pull
 //! is read, and a pull past what the player holds, lasting a few frames, lets
 //! them go limp and be dragged (decision 2). The plane is caught when it is
@@ -18,11 +17,22 @@
 //! (decision 1).
 //!
 //! The plunger gun fires where the reticle in the middle of the picture
-//! looks: a click shoots a plunger that sticks to what it hits and pays out a
-//! line back to the player, holding the click reels it in, and `b` drops it
-//! (the first two of the gun's uses in docs/design.md).
+//! looks: `fire`, a click or a pad's right trigger, shoots a plunger that
+//! sticks to what it hits and pays out a line back to the player, holding it
+//! reels it in, and `b` drops it. With a plunger stuck, `tie`, a right click
+//! or the left trigger, shoots the line's other end where the reticle looks,
+//! and the line leaves the player and ties the two things together: the deck
+//! to the plane, or a teammate to it (the gun's four uses in docs/design.md).
 //!
-//! The player is drawn as a figure of six boxes, and while they lie limp as a
+//! The crew is a seat each of up to [`SEATS`], in a rollback match through
+//! the engine's hub (decision 7). Everything of a player is in their
+//! [`Member`], by seat; their bodies and joints have ids of their seat's own
+//! ([`player_id`] and the rest). A seat no one plays has no body. A player
+//! comes on the deck in a round's prep, so one who joins a match during a
+//! catch watches until the next round (decision 8), and the plane's mass is
+//! the crew's count of players.
+//!
+//! A player is drawn as a figure of six boxes, and while they lie limp as a
 //! ragdoll that flops over the capsule, a decoration, [`ragdoll::Ragdoll`]
 //! (decision 2).
 //!
@@ -84,29 +94,112 @@ pub const HUD_INK: Color = Color::hex(0xfb_e6_9b);
 pub const HUD_SHADE: Color = Color::hex(0x2f_34_3d);
 pub const RETICLE_OFF: Color = Color::hex(0xae_b5_bf);
 
-/// The ids of the bodies.
+/// The seats of a match: the most players a crew has (decision 7).
+pub const SEATS: usize = 6;
+
+/// The ids of the bodies that are no one's.
 pub const DECK: u32 = 0;
 pub const ISLAND: u32 = 1;
-pub const PLAYER: u32 = 2;
 pub const PLANE: u32 = 3;
-pub const PLUNGER: u32 = 4;
 
-/// The id of the joint that carries the pull: the rope from the player to
-/// the plane.
-pub const LINE: u32 = 1;
-/// The plunger's line to the player, and the weld that sticks it.
-pub const PLUNGER_LINE: u32 = 2;
-pub const PLUNGER_STICK: u32 = 3;
+/// The chain over a player's rope: its links, boxes along their length, and
+/// the ball joints that hold them, the first to the player and the last to
+/// the plane's hook.
+pub const LINKS: u32 = 12;
+pub const LINK_SIDE: f32 = 2.0;
+
+/// Each seat's bodies and joints have ids in a block of their own, from
+/// `CREW_IDS` and [`SEAT_IDS`] apart: the player, the plunger and the line's
+/// other end in flight, then the links, by these places in the block; and its
+/// joints, the rope, the plunger's line and its weld, then the chain's, by
+/// the same places among joints.
+const CREW_IDS: u32 = 1000;
+pub const SEAT_IDS: u32 = 100;
+const FIRST_LINK: u32 = 10;
+
+const fn seat_ids(seat: usize) -> u32 {
+    CREW_IDS + SEAT_IDS * seat as u32
+}
+
+/// Seat `seat`'s player, a capsule.
+pub const fn player_id(seat: usize) -> u32 {
+    seat_ids(seat)
+}
+
+/// Seat `seat`'s plunger, a ball.
+pub const fn plunger_id(seat: usize) -> u32 {
+    seat_ids(seat) + 1
+}
+
+/// The other end of seat `seat`'s plunger line, in flight to tie across.
+pub const fn tail_id(seat: usize) -> u32 {
+    seat_ids(seat) + 2
+}
+
+/// The links of seat `seat`'s chain.
+pub const fn link_ids(seat: usize) -> Range<u32> {
+    seat_ids(seat) + FIRST_LINK..seat_ids(seat) + FIRST_LINK + LINKS
+}
+
+/// The joint of seat `seat`'s rope, from the player to the plane's hook,
+/// which carries the pull.
+pub const fn line_id(seat: usize) -> u32 {
+    seat_ids(seat)
+}
+
+/// Seat `seat`'s plunger line to the player, and the weld that sticks it.
+pub const fn plunger_line_id(seat: usize) -> u32 {
+    seat_ids(seat) + 1
+}
+
+pub const fn plunger_stick_id(seat: usize) -> u32 {
+    seat_ids(seat) + 2
+}
+
+/// The ball joints of seat `seat`'s chain, one more than its links.
+pub const fn link_joint_ids(seat: usize) -> Range<u32> {
+    seat_ids(seat) + FIRST_LINK..seat_ids(seat) + FIRST_LINK + LINKS + 1
+}
+
+/// The seat a body of the crew is of, and its place in the seat's block.
+pub fn seat_of(id: u32) -> Option<(usize, u32)> {
+    let crew = id.checked_sub(CREW_IDS)?;
+    let seat = (crew / SEAT_IDS) as usize;
+    (seat < SEATS).then_some((seat, crew % SEAT_IDS))
+}
+
+/// Whether a body is a player.
+pub fn is_player(id: u32) -> bool {
+    seat_of(id).is_some_and(|(_, place)| place == 0)
+}
+
+/// Whether a body is a plunger or the other end of a plunger's line.
+pub fn is_plunger(id: u32) -> bool {
+    seat_of(id).is_some_and(|(_, place)| place == 1 || place == 2)
+}
+
+/// Whether a body is a link of a chain.
+pub fn is_link(id: u32) -> bool {
+    seat_of(id).is_some_and(|(_, place)| (FIRST_LINK..FIRST_LINK + LINKS).contains(&place))
+}
+
+/// The first seat's ids, which a game of one player has alone.
+pub const PLAYER: u32 = player_id(0);
+pub const PLUNGER: u32 = plunger_id(0);
+pub const TAIL: u32 = tail_id(0);
+pub const LINE: u32 = line_id(0);
+pub const PLUNGER_LINE: u32 = plunger_line_id(0);
+pub const PLUNGER_STICK: u32 = plunger_stick_id(0);
+pub const LINK_IDS: Range<u32> = link_ids(0);
+pub const LINK_JOINT_IDS: Range<u32> = link_joint_ids(0);
+
 /// The plunger, a ball.
 pub const PLUNGER_RADIUS: f32 = 1.5;
-
-/// The chain over the rope: its links, boxes along their length, the bodies
-/// [`LINK_IDS`], and the ball joints that hold them, the first to the player
-/// and the last to the plane's hook, the joints [`LINK_JOINT_IDS`].
-pub const LINKS: u32 = 12;
-pub const LINK_IDS: Range<u32> = 100..100 + LINKS;
-pub const LINK_JOINT_IDS: Range<u32> = 10..10 + LINKS + 1;
-pub const LINK_SIDE: f32 = 2.0;
+/// The lines the crew has tied across, from one thing to another, the most
+/// there may be at once, and their joints' ids: a tie past the most cuts the
+/// oldest.
+pub const TIES: u32 = 8;
+pub const TIE_IDS: Range<u32> = 40..40 + TIES;
 
 /// The deck runs along x from the stern at 0 to the bow at
 /// [`DECK_LENGTH`], its middle line at y = 0 and its top at z = 0.
@@ -125,12 +218,23 @@ pub const HULL_BOX: (Vec3, Vec3) = (
 );
 pub const SEA_LEVEL: f32 = -80.0;
 
-/// The player, a capsule on its end, where it starts and the way it faces
-/// then: toward the stern, where the plane comes from.
+/// A player, a capsule on its end, where each seat starts, and the way they
+/// face then: toward the stern, where the plane comes from. The first seat
+/// stands where a crew of one stands; the others beside the plane's path, on
+/// both sides of it, a little up and down the deck.
 pub const PLAYER_RADIUS: f32 = 5.0;
 pub const PLAYER_HEIGHT: f32 = 20.0;
 pub const START: Vec3 = vec3(520.0, 44.0, PLAYER_HEIGHT / 2.0);
+pub const SPOTS: [Vec3; SEATS] = [
+    START,
+    vec3(520.0, -44.0, PLAYER_HEIGHT / 2.0),
+    vec3(600.0, 52.0, PLAYER_HEIGHT / 2.0),
+    vec3(600.0, -52.0, PLAYER_HEIGHT / 2.0),
+    vec3(440.0, 52.0, PLAYER_HEIGHT / 2.0),
+    vec3(440.0, -52.0, PLAYER_HEIGHT / 2.0),
+];
 pub const START_HEADING: f32 = PI;
+pub const START_TILT: f32 = 0.1;
 /// The head, which the camera turns about, above the capsule's middle.
 pub const EYE: f32 = 8.0;
 
@@ -152,9 +256,15 @@ pub const TEXT_SCALE: u32 = 2;
 pub const HUD_POS: Vec2 = vec2(12.0, 10.0);
 pub const BAR: HintBar = HintBar {
     scale: TEXT_SCALE,
+    actions: <World as Game>::ACTIONS,
     max_glyphs: 39,
     ..HintBar::new(Rect::new(0.0, 336.0, 640.0, 24.0))
 };
+
+/// The game's own actions (the engine's A180): the gun's two clicks, which a
+/// player may bind to other keys and has on a pad's triggers.
+pub const FIRE: Act = Act::of(<World as Game>::ACTIONS, "fire");
+pub const TIE: Act = Act::of(<World as Game>::ACTIONS, "tie");
 
 /// The numbers a person tunes while watching. `tuning.toml` is the only place
 /// the values live. The frictions and the plane's mass are read as a body is
@@ -250,7 +360,7 @@ pub enum Phase {
     Results,
 }
 
-/// Where the plunger is.
+/// Where a player's plunger is.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum Plunger {
@@ -260,6 +370,19 @@ pub enum Plunger {
     Flying { since: u32 },
     /// Stuck to body `to`, its line `length` long.
     Stuck { to: u32, length: f32 },
+    /// Stuck to body `to` as above, and the line's other end in flight since
+    /// the step `since` to tie across to what it meets.
+    Crossing { to: u32, length: f32, since: u32 },
+}
+
+impl Plunger {
+    /// What the plunger is stuck to, if it is.
+    pub fn stuck_to(self) -> Option<u32> {
+        match self {
+            Plunger::Stuck { to, .. } | Plunger::Crossing { to, .. } => Some(to),
+            Plunger::Held | Plunger::Flying { .. } => None,
+        }
+    }
 }
 
 /// How a round ended.
@@ -281,11 +404,13 @@ pub struct Done {
     pub tripped: bool,
     pub shot: bool,
     pub stuck: bool,
+    pub tied_across: bool,
     pub caught: bool,
     pub lost: bool,
 }
 
-/// A fact the game emits during a step.
+/// A fact the game emits during a step, with the seat of the player it is
+/// of where it is of one.
 ///
 /// As JSON: `{"type":"caught","damage":0.0,"paid":1000}`.
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -295,28 +420,38 @@ pub enum Event {
     Incoming { round: u32 },
     /// It is on the deck.
     Touchdown,
+    /// A player came on the deck, in a round's prep.
+    Joined { seat: u32 },
+    /// A player left the match, and their body and lines with them.
+    Left { seat: u32 },
     /// The player tied the rope to the plane's hook.
-    Tied,
+    Tied { seat: u32 },
     /// The player let go of the rope.
-    Cut,
-    /// The rope pulled harder than the player holds, for long enough.
-    Limp,
+    Cut { seat: u32 },
+    /// A line pulled harder than the player holds, for long enough.
+    Limp { seat: u32 },
     /// The plane hit the player hard enough to knock them flat.
-    Knocked,
-    /// The chain whipped into the player's legs and tripped them.
-    Tripped,
+    Knocked { seat: u32 },
+    /// A chain whipped into the player's legs and tripped them.
+    Tripped { seat: u32 },
     /// The player shot the plunger.
-    Shot,
+    Shot { seat: u32 },
     /// The plunger stuck to a body.
-    Stuck { to: u32 },
-    /// It hit nothing in its time, or fell in the sea, and is back in the gun.
-    Missed,
+    Stuck { seat: u32, to: u32 },
+    /// It hit nothing in its time, or fell in the sea, and is back in the gun;
+    /// or the line's other end did, and the plunger is still stuck.
+    Missed { seat: u32 },
+    /// The player shot the line's other end to tie across.
+    ShotAcross { seat: u32 },
+    /// The line left the player and ties body `from`, where the plunger
+    /// stuck, to body `to`, where its other end did.
+    TiedAcross { seat: u32, from: u32, to: u32 },
     /// The player dropped it, or what it stuck to is gone.
-    Dropped,
+    Dropped { seat: u32 },
     /// The player is on their feet again.
-    Stood,
+    Stood { seat: u32 },
     /// The player went into the sea and is back where they started.
-    Fell,
+    Fell { seat: u32 },
     /// The plane is still on the deck, and paid.
     Caught { damage: f32, paid: u32 },
     /// The plane left the deck.
@@ -325,22 +460,21 @@ pub enum Event {
     RunOver { money: u32 },
 }
 
-/// The whole state of the game.
+/// Everything of one player, by their seat: whether they are on the deck,
+/// their view, the buttons they held, their gun, their rope and their feet.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct World {
-    pub rng: Rng,
-    pub tuning: Tuning,
-    pub physics: Physics3,
-    /// Steps since the start.
-    pub frame: u32,
+pub struct Member {
+    /// Whether the seat has a player on the deck: their body is there.
+    pub here: bool,
     /// The way the player faces, seen from above, −π to π, 0 toward the bow;
     /// and how far the view tilts down from level, negative up.
     pub heading: f32,
     pub tilt: f32,
-    /// Whether `a`, the left click and `b` were held last step: each of what
+    /// Whether `a`, `fire`, `tie` and `b` were held last step: each of what
     /// they do but the reel needs a fresh press.
     pub held_a: bool,
     pub held_click: bool,
+    pub held_tie: bool,
     pub held_b: bool,
     /// The plunger gun's plunger.
     pub plunger: Plunger,
@@ -353,7 +487,7 @@ pub struct World {
     /// tie or the round's end, tied or trailing from the plane after a let
     /// go.
     pub chain: bool,
-    /// The steps in a row the rope has pulled more than the player holds.
+    /// The steps in a row a line has pulled more than the player holds.
     pub over: u32,
     /// The steps the player lies limp for yet, 0 standing, and the step they
     /// last went limp at.
@@ -361,6 +495,50 @@ pub struct World {
     pub limp_at: u32,
     /// The player's velocity after the last step, to read a yank.
     pub player_vel: Vec3,
+    /// The limp player's limbs, as drawn. They only decorate: no part of the
+    /// state.
+    #[serde(skip)]
+    pub ragdoll: Decor<Ragdoll>,
+}
+
+impl Member {
+    /// A seat with no one on the deck, looking as a player starts.
+    pub fn empty() -> Member {
+        Member {
+            here: false,
+            heading: START_HEADING,
+            tilt: START_TILT,
+            held_a: false,
+            held_click: false,
+            held_tie: false,
+            held_b: false,
+            plunger: Plunger::Held,
+            tied: false,
+            tied_at: 0,
+            tied_length: 0.0,
+            chain: false,
+            over: 0,
+            limp: 0,
+            limp_at: 0,
+            player_vel: Vec3::ZERO,
+            ragdoll: Decor::new(),
+        }
+    }
+}
+
+/// The whole state of the game.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct World {
+    pub rng: Rng,
+    pub tuning: Tuning,
+    pub physics: Physics3,
+    /// Steps since the start.
+    pub frame: u32,
+    /// Each seat's player, [`SEATS`] of them.
+    pub crew: Vec<Member>,
+    /// The lines tied across, by their joints' ids in [`TIE_IDS`], the oldest
+    /// first. They are the crew's: no one holds them.
+    pub ties: Vec<u32>,
     pub phase: Phase,
     /// Steps since the phase began.
     pub phase_frames: u32,
@@ -377,10 +555,6 @@ pub struct World {
     /// How the last round ended, shown in its results.
     pub outcome: Option<Outcome>,
     pub done: Done,
-    /// The limp player's limbs, as drawn. They only decorate: no part of the
-    /// state.
-    #[serde(skip)]
-    pub ragdoll: Decor<Ragdoll>,
 }
 
 /// `angle` brought into −π to π, from however many turns away: one step's
@@ -410,18 +584,29 @@ pub fn glide(tuning: &Tuning, frame: u32) -> Vec3 {
     from + (TOUCHDOWN - from) * share
 }
 
-/// The id a part of the figure is tagged with: the player's body for the vest
-/// and the helmet, 0 and 1 for each arm and each leg.
-fn part_id(tag: &str, index: usize) -> u32 {
+/// The id a part of seat `seat`'s figure is tagged with: the player's body for
+/// the vest and the helmet, and two a seat for the arms and the legs.
+fn part_id(seat: usize, tag: &str, index: usize) -> u32 {
     match tag {
-        "player" => PLAYER,
-        _ => (index % 2) as u32,
+        "player" => player_id(seat),
+        _ => (seat * 2 + index % 2) as u32,
     }
 }
 
-/// Whether a body is a link of the chain.
-pub fn is_link(id: u32) -> bool {
-    LINK_IDS.contains(&id)
+/// Whether one end of `joint` is on body `id`.
+pub fn ends_on(joint: &Joint3, id: u32) -> bool {
+    joint.a == id || joint.b == Some(id)
+}
+
+/// Whether `joint` is a line: a rope, which pulls, and not a link's ball or a
+/// plunger's weld.
+pub fn is_line(joint: &Joint3) -> bool {
+    matches!(joint.kind, JointKind3::Rope { .. })
+}
+
+/// Whether a hit is between body `id` and a body `other` says.
+fn hit_between(hit: &Hit3, id: u32, other: impl Fn(u32) -> bool) -> bool {
+    (hit.a == id && other(hit.b)) || (hit.b == id && other(hit.a))
 }
 
 /// The turn that lays a box along x the way `dir` points.
@@ -429,6 +614,15 @@ pub fn along(dir: Vec3) -> Turn3 {
     let level = dir.ground().length();
     Turn3::about_z(trig::atan2(dir.y, dir.x))
         * Turn3::about(vec3(0.0, 1.0, 0.0), -trig::atan2(dir.z, level))
+}
+
+/// A thin line of rope from `from` to `to`, drawn as a box along it and
+/// tagged `tag` and `id`.
+fn draw_line(d: &mut DrawList, from: Vec3, to: Vec3, tag: &'static str, id: u32) {
+    let gap = to - from;
+    d.block(from + gap * 0.5, vec3(gap.length().max(0.5), 0.8, 0.8), ROPE)
+        .orient(along(gap))
+        .tag(tag, id);
 }
 
 /// Where the chain's joints are as it is laid, from `from` to `to`, a chain
@@ -459,7 +653,8 @@ pub fn chain_points(from: Vec3, to: Vec3, length: f32) -> Vec<Vec3> {
 }
 
 impl World {
-    /// The deck, the island and the player standing at the start.
+    /// The deck, the island and the first seat's player standing at the
+    /// start.
     pub fn build(tuning: &Tuning) -> Physics3 {
         let mut physics = Physics3::new(UNITS_PER_METER, vec3(0.0, 0.0, -tuning.gravity));
         let (center, size) = DECK_BOX;
@@ -476,12 +671,29 @@ impl World {
         physics
     }
 
-    /// The player, who is always there.
-    pub fn player(&self) -> &Body3 {
-        match self.physics.body(PLAYER) {
+    /// Seat `seat`'s player on the deck, where they stand or lie. Panics for a
+    /// seat with no one on the deck, which only a mistake of the game asks
+    /// for: ask [`World::here`] first.
+    pub fn player(&self, seat: usize) -> &Body3 {
+        match self.physics.body(player_id(seat)) {
             Some(player) => player,
-            None => panic!("the player is body {PLAYER}, which is always there"),
+            None => panic!("seat {seat} has no player on the deck"),
         }
+    }
+
+    /// Whether seat `seat` has a player on the deck.
+    pub fn here(&self, seat: usize) -> bool {
+        self.crew.get(seat).is_some_and(|member| member.here)
+    }
+
+    /// The seats with a player on the deck.
+    pub fn seats(&self) -> impl Iterator<Item = usize> + '_ {
+        (0..SEATS).filter(|seat| self.here(*seat))
+    }
+
+    /// The count of players on the deck.
+    pub fn crew_size(&self) -> usize {
+        self.seats().count()
     }
 
     /// The plane, while there is one.
@@ -489,42 +701,52 @@ impl World {
         self.physics.body(PLANE)
     }
 
-    /// The player's weight: their mass times gravity.
+    /// A player's weight: their mass times gravity. Every player is the same.
     pub fn weight(&self) -> f32 {
-        self.physics.mass(PLAYER).unwrap_or(0.0) * self.tuning.gravity
+        let player = self.seats().next().map_or(PLAYER, player_id);
+        self.physics.mass(player).unwrap_or(0.0) * self.tuning.gravity
     }
 
-    /// What the rope or the plunger's line carries, the more, as a share of
-    /// the player's weight; 0 with neither.
-    pub fn pull(&self) -> f32 {
-        let most = [LINE, PLUNGER_LINE]
-            .into_iter()
-            .filter_map(|id| self.physics.joint(id))
+    /// Every line with an end on body `id`: a rope to the hook, a plunger's
+    /// line, a line tied across.
+    pub fn lines_on(&self, id: u32) -> impl Iterator<Item = &Joint3> {
+        (self.physics.joints()).filter(move |joint| is_line(joint) && ends_on(joint, id))
+    }
+
+    /// What the most pulling line on seat `seat`'s player carries, their own
+    /// or a line on them as a teammate's anchor, as a share of their weight;
+    /// 0 with none.
+    pub fn pull(&self, seat: usize) -> f32 {
+        let most = (self.lines_on(player_id(seat)))
             .map(|line| line.pull)
             .fold(0.0, f32::max);
         most / self.weight().max(f32::MIN_POSITIVE)
     }
 
-    /// What the middle of the picture looks at within the plunger's range,
-    /// past the player: what the reticle locks on.
-    /// The plunger out is looked through.
-    pub fn aim(&self) -> Option<RayHit3> {
-        let eye = self.eye();
-        let far = eye + self.facing() * self.tuning.plunger_range;
-        let hit = self.physics.ray(eye, far, Some(PLAYER))?;
-        if hit.body != PLUNGER {
-            return Some(hit);
+    /// What the middle of seat `seat`'s picture looks at within the plunger's
+    /// range, past the player: what the reticle locks on. Plungers are looked
+    /// through.
+    pub fn aim(&self, seat: usize) -> Option<RayHit3> {
+        let eye = self.eye(seat);
+        let facing = self.facing(seat);
+        let far = eye + facing * self.tuning.plunger_range;
+        let mut from = eye;
+        for _ in 0..4 {
+            let hit = self.physics.ray(from, far, Some(player_id(seat)))?;
+            if !is_plunger(hit.body) {
+                return Some(hit);
+            }
+            from = hit.at + facing * (PLUNGER_RADIUS * 2.0 + 0.1);
         }
-        let past = hit.at + self.facing() * (PLUNGER_RADIUS * 2.0 + 0.1);
-        self.physics.ray(past, far, Some(PLAYER))
+        None
     }
 
-    /// Where the plunger leaves the gun: at the player's chest, just past the
-    /// capsule the way they face.
-    pub fn muzzle(&self) -> Vec3 {
-        let forward = Vec2::from_angle(self.heading);
+    /// Where the plunger leaves seat `seat`'s gun: at the player's chest, just
+    /// past the capsule the way they face.
+    pub fn muzzle(&self, seat: usize) -> Vec3 {
+        let forward = Vec2::from_angle(self.crew[seat].heading);
         let clear = PLAYER_RADIUS + PLUNGER_RADIUS + 1.0;
-        self.player().pos + vec3(forward.x * clear, forward.y * clear, EYE / 2.0)
+        self.player(seat).pos + vec3(forward.x * clear, forward.y * clear, EYE / 2.0)
     }
 
     /// The name of a body, for the HUD.
@@ -533,8 +755,9 @@ impl World {
             DECK => "DECK",
             ISLAND => "ISLAND",
             PLANE => "PLANE",
-            PLUNGER => "PLUNGER",
+            id if is_plunger(id) => "PLUNGER",
             id if is_link(id) => "CHAIN",
+            id if is_player(id) => "CREW",
             _ => "SOMETHING",
         }
     }
@@ -546,90 +769,103 @@ impl World {
     }
 
     /// Whether the plane's hook is near enough, coming in or on the deck, for
-    /// the hint to tell an untied player standing to get to it.
-    pub fn hook_near(&self) -> bool {
-        if self.tied || self.limp > 0 || !matches!(self.phase, Phase::Approach | Phase::Catch) {
+    /// the hint to tell seat `seat`, untied and standing, to get to it.
+    pub fn hook_near(&self, seat: usize) -> bool {
+        let member = &self.crew[seat];
+        if !member.here || member.tied || member.limp > 0 {
             return false;
         }
-        self.hook()
-            .is_some_and(|hook| (hook - self.player().pos).length() <= self.tuning.ready_reach)
-    }
-
-    /// Whether the player can tie the rope now: standing, untied, the plane on
-    /// the deck and its hook within reach.
-    pub fn can_tie(&self) -> bool {
-        if self.tied || self.limp > 0 || self.phase != Phase::Catch {
+        if !matches!(self.phase, Phase::Approach | Phase::Catch) {
             return false;
         }
-        self.hook()
-            .is_some_and(|hook| (hook - self.player().pos).length() <= self.tuning.reach)
+        (self.hook())
+            .is_some_and(|hook| (hook - self.player(seat).pos).length() <= self.tuning.ready_reach)
     }
 
-    /// The way the view faces, of length 1: the heading, tilted.
-    pub fn facing(&self) -> Vec3 {
-        let forward = Vec2::from_angle(self.heading);
-        let (sin, cos) = trig::sin_cos(self.tilt);
+    /// Whether seat `seat` can tie the rope now: standing, untied, the plane
+    /// on the deck and its hook within reach.
+    pub fn can_tie(&self, seat: usize) -> bool {
+        let member = &self.crew[seat];
+        if !member.here || member.tied || member.limp > 0 || self.phase != Phase::Catch {
+            return false;
+        }
+        (self.hook()).is_some_and(|hook| (hook - self.player(seat).pos).length() <= self.tuning.reach)
+    }
+
+    /// The way seat `seat`'s view faces, of length 1: the heading, tilted.
+    pub fn facing(&self, seat: usize) -> Vec3 {
+        let member = &self.crew[seat];
+        let forward = Vec2::from_angle(member.heading);
+        let (sin, cos) = trig::sin_cos(member.tilt);
         vec3(forward.x * cos, forward.y * cos, -sin)
     }
 
-    /// The player's head, which the camera turns about.
-    pub fn head(&self) -> Vec3 {
-        self.player().pos + vec3(0.0, 0.0, EYE)
+    /// Seat `seat`'s head, which the camera turns about; for a seat with no
+    /// one on the deck, where the head would be at their start.
+    pub fn head(&self, seat: usize) -> Vec3 {
+        let body = match self.physics.body(player_id(seat)) {
+            Some(player) => player.pos,
+            None => SPOTS[seat],
+        };
+        body + vec3(0.0, 0.0, EYE)
     }
 
-    /// Where the camera stands: behind the head along the view, above it and
-    /// to its right, and nearer when a body stands between them.
-    pub fn eye(&self) -> Vec3 {
+    /// Where seat `seat`'s camera stands: behind the head along the view,
+    /// above it and to its right, and nearer when a body stands between them.
+    pub fn eye(&self, seat: usize) -> Vec3 {
         let tuning = &self.tuning;
-        let forward = Vec2::from_angle(self.heading);
-        let head = self.head();
+        let forward = Vec2::from_angle(self.crew[seat].heading);
+        let head = self.head(seat);
         let beside = vec3(
             -forward.y * tuning.shoulder,
             forward.x * tuning.shoulder,
             tuning.camera_up,
         );
-        let wanted = head + beside - self.facing() * tuning.camera_back;
+        let wanted = head + beside - self.facing(seat) * tuning.camera_back;
         let far = (wanted - head).length();
-        let share = match self.physics.ray(head, wanted, Some(PLAYER)) {
+        let share = match self.physics.ray(head, wanted, Some(player_id(seat))) {
             Some(hit) if far > 0.0 => (hit.distance / far * 0.9).max(0.2),
             _ => 1.0,
         };
         head + (wanted - head) * share
     }
 
-    /// The camera: at [`World::eye`], looking the way the view faces.
-    pub fn camera(&self) -> Camera3 {
-        let eye = self.eye();
-        Camera3::look(eye, eye + self.facing() * 100.0).angle(self.tuning.view_angle)
+    /// Seat `seat`'s camera: at [`World::eye`], looking the way the view
+    /// faces.
+    pub fn camera(&self, seat: usize) -> Camera3 {
+        let eye = self.eye(seat);
+        Camera3::look(eye, eye + self.facing(seat) * 100.0).angle(self.tuning.view_angle)
     }
 
     /// The mouse: right turns the view clockwise seen from above, and down
     /// tilts it down.
-    fn look(&mut self, input: &Input) {
+    fn look(&mut self, seat: usize, input: &Input) {
         let (right, down) = input.look;
         let tuning = &self.tuning;
-        self.heading = wrapped(self.heading + f32::from(right) * tuning.sensitivity);
-        self.tilt = (self.tilt + f32::from(down) * tuning.sensitivity)
+        let member = &mut self.crew[seat];
+        member.heading = wrapped(member.heading + f32::from(right) * tuning.sensitivity);
+        member.tilt = (member.tilt + f32::from(down) * tuning.sensitivity)
             .clamp(-tuning.tilt_up, tuning.tilt_down);
     }
 
     /// The arrows walk the player the way the view faces and sideways: a
     /// force toward the speed they ask, no more than the player's strength,
-    /// all through the step, so the rope's pull is read against it. With none
+    /// all through the step, so a line's pull is read against it. With none
     /// held the player pushes nothing and goes where they are pulled.
-    fn walk(&mut self, input: &Input) {
+    fn walk(&mut self, seat: usize, input: &Input) {
         let (ahead, aside) = (-input.axis_y(), input.axis_x());
-        if self.limp > 0 || (ahead == 0.0 && aside == 0.0) {
+        if self.crew[seat].limp > 0 || (ahead == 0.0 && aside == 0.0) {
             return;
         }
-        let forward = Vec2::from_angle(self.heading);
+        let forward = Vec2::from_angle(self.crew[seat].heading);
         let right = vec2(-forward.y, forward.x);
         let wanted = forward * ahead + right * aside;
         let wanted = wanted * (self.tuning.walk_speed / wanted.length());
-        let Some(mass) = self.physics.mass(PLAYER) else {
+        let id = player_id(seat);
+        let Some(mass) = self.physics.mass(id) else {
             return;
         };
-        let vel = self.player().vel;
+        let vel = self.player(seat).vel;
         let force = vec3(wanted.x - vel.x, wanted.y - vel.y, 0.0) * (mass / DT);
         let most = self.tuning.walk_strength * self.weight();
         let force = if force.length() > most {
@@ -637,24 +873,25 @@ impl World {
         } else {
             force
         };
-        let force = self.leaning(force);
-        self.physics.force(PLAYER, force, None);
+        let force = self.leaning(seat, force);
+        self.physics.force(id, force, None);
     }
 
     /// A tied player who walks away from the hook leans on the rope: they
     /// slow a plane that rolls away from them, but once it is still or comes
     /// toward them, their walk no longer pulls along the rope, so they cannot
     /// tow it back (the owner's answer of 2026-12-16).
-    fn leaning(&self, force: Vec3) -> Vec3 {
+    fn leaning(&self, seat: usize, force: Vec3) -> Vec3 {
         let (Some(hook), Some(plane)) = (self.hook(), self.plane()) else {
             return force;
         };
-        if !self.tied {
+        let member = &self.crew[seat];
+        if !member.tied {
             return force;
         }
-        let apart = (self.player().pos - hook).ground();
+        let apart = (self.player(seat).pos - hook).ground();
         let far = apart.length();
-        if far < self.tied_length * 0.9 || far <= 0.0 {
+        if far < member.tied_length * 0.9 || far <= 0.0 {
             return force;
         }
         // From the hook toward the player, along the deck.
@@ -666,37 +903,57 @@ impl World {
         force - away * along
     }
 
-    /// The plunger gun, before the physics steps: a fresh click shoots, a
-    /// click held on a stuck plunger reels its line in, and a fresh `b` drops
-    /// it. Limp, the player does none of it.
-    fn gun(&mut self, input: &Input, events: &mut Vec<Event>) {
-        let (click, drop) = (input.mouse_left && !self.held_click, input.b && !self.held_b);
-        self.held_click = input.mouse_left;
-        self.held_b = input.b;
-        if self.limp > 0 {
+    /// The plunger gun, before the physics steps: a fresh `fire` shoots, a
+    /// `fire` held on a stuck plunger reels its line in, a fresh `tie` on a
+    /// stuck plunger shoots the line's other end to tie across, and a fresh
+    /// `b` drops it. Limp, the player does none of it.
+    fn gun(&mut self, seat: usize, input: &Input, events: &mut Vec<Event>) {
+        let (fire, tie) = (input.held(FIRE), input.held(TIE));
+        let member = &mut self.crew[seat];
+        let (click, across) = (fire && !member.held_click, tie && !member.held_tie);
+        let drop = input.b && !member.held_b;
+        member.held_click = fire;
+        member.held_tie = tie;
+        member.held_b = input.b;
+        if member.limp > 0 {
             return;
         }
-        match self.plunger {
-            Plunger::Held if click => self.shoot(events),
+        let who = seat as u32;
+        match member.plunger {
+            Plunger::Held if click => {
+                self.launch(seat, plunger_id(seat));
+                self.crew[seat].plunger = Plunger::Flying { since: self.frame };
+                self.done.shot = true;
+                events.push(Event::Shot { seat: who });
+            }
             Plunger::Held => {}
             _ if drop => {
-                self.drop_plunger();
-                events.push(Event::Dropped);
+                self.drop_plunger(seat);
+                events.push(Event::Dropped { seat: who });
             }
-            Plunger::Stuck { to, length } if input.mouse_left => self.reel(to, length),
+            Plunger::Stuck { to, length } if across => {
+                self.launch(seat, tail_id(seat));
+                let since = self.frame;
+                self.crew[seat].plunger = Plunger::Crossing { to, length, since };
+                events.push(Event::ShotAcross { seat: who });
+            }
+            Plunger::Stuck { to, length } if fire => self.reel(seat, to, length),
             _ => {}
         }
     }
 
-    /// A held click winches the player along the plunger's line toward
+    /// A held `fire` winches the player along the plunger's line toward
     /// where it is stuck, a force toward the reel's speed no more than its
     /// strength, and the same force the other way on what it is stuck to if
     /// that moves: a grapple to a fixed thing, a tug of war with the plane.
     /// The line takes in what slack that makes, to its shortest.
-    fn reel(&mut self, to: u32, length: f32) {
+    fn reel(&mut self, seat: usize, to: u32, length: f32) {
         let tuning = &self.tuning;
-        let (Some(line), Some(mass)) = (self.physics.joint(PLUNGER_LINE), self.physics.mass(PLAYER))
-        else {
+        let id = player_id(seat);
+        let (Some(line), Some(mass)) = (
+            self.physics.joint(plunger_line_id(seat)),
+            self.physics.mass(id),
+        ) else {
             return;
         };
         let (from, anchor) = (line.from, line.to);
@@ -706,30 +963,31 @@ impl World {
             return;
         }
         let toward = gap * (1.0 / far);
-        let along = self.player().vel.dot(toward);
+        let along = self.player(seat).vel.dot(toward);
         // Slower over the last stretch, so the player comes to the end of the
         // line and does not swing past it.
         let speed = tuning.reel_speed.min((far - tuning.reel_min) * 4.0);
         let wanted = (speed - along).max(0.0) * (mass / DT);
         let force = toward * wanted.min(tuning.reel_strength * self.weight());
-        self.physics.force(PLAYER, force, None);
-        self.physics.force(to, force * -1.0, Some(anchor));
         let taken = (far + 1.0).clamp(tuning.reel_min, length);
+        self.physics.force(id, force, None);
+        self.physics.force(to, force * -1.0, Some(anchor));
         if taken < length {
-            self.line_plunger(to, taken);
+            self.line_plunger(seat, to, taken);
         }
     }
 
-    /// The plunger shot from the muzzle to land where the reticle looks, or
-    /// at the end of its range: aimed above it by as much as gravity takes
-    /// in the flight, so it falls onto the place.
-    fn shoot(&mut self, events: &mut Vec<Event>) {
+    /// Seat `seat`'s plunger, or the line's other end, body `id`, shot from
+    /// the muzzle to land where the reticle looks, or at the end of its
+    /// range: aimed above it by as much as gravity takes in the flight, so it
+    /// falls onto the place.
+    fn launch(&mut self, seat: usize, id: u32) {
         let tuning = &self.tuning;
-        let target = match self.aim() {
+        let target = match self.aim(seat) {
             Some(hit) => hit.at,
-            None => self.eye() + self.facing() * tuning.plunger_range,
+            None => self.eye(seat) + self.facing(seat) * tuning.plunger_range,
         };
-        let from = self.muzzle();
+        let from = self.muzzle(seat);
         let gap = target - from;
         let time = (gap.length() / tuning.plunger_speed.max(1.0)).max(DT);
         let vel = gap * (1.0 / time) + vec3(0.0, 0.0, 0.5 * tuning.gravity * time);
@@ -742,77 +1000,164 @@ impl World {
         .velocity(vel)
         .density(2.0)
         .bullet();
-        self.physics.add(PLUNGER, plunger);
-        self.plunger = Plunger::Flying { since: self.frame };
-        self.done.shot = true;
-        events.push(Event::Shot);
+        self.physics.add(id, plunger);
     }
 
-    /// The plunger's line, `length` long, from the player to where the
-    /// plunger is stuck on body `to`. It is tied to that body and not to the
-    /// plunger, which is light: a rope pulling on a light body welded to a
+    /// Seat `seat`'s plunger line, `length` long, from the player to where
+    /// the plunger is stuck on body `to`. It is tied to that body and not to
+    /// the plunger, which is light: a rope pulling on a light body welded to a
     /// heavy one bends it back and forth between them and moves the player
     /// hardly at all.
-    fn line_plunger(&mut self, to: u32, length: f32) {
-        let (Some(plunger), from) = (self.physics.body(PLUNGER), self.player().pos) else {
+    fn line_plunger(&mut self, seat: usize, to: u32, length: f32) {
+        let Some(plunger) = self.physics.body(plunger_id(seat)) else {
             return;
         };
-        let at = plunger.pos;
-        self.physics.unjoin(PLUNGER_LINE);
-        let line = NewJoint3::rope(PLAYER, from, Some(to), at, length);
-        if self.physics.join(PLUNGER_LINE, line) {
-            self.plunger = Plunger::Stuck { to, length };
+        let (at, from) = (plunger.pos, self.player(seat).pos);
+        self.physics.unjoin(plunger_line_id(seat));
+        let line = NewJoint3::rope(player_id(seat), from, Some(to), at, length);
+        if self.physics.join(plunger_line_id(seat), line) {
+            self.crew[seat].plunger = match self.crew[seat].plunger {
+                Plunger::Crossing { since, .. } => Plunger::Crossing { to, length, since },
+                _ => Plunger::Stuck { to, length },
+            };
         }
     }
 
-    /// After the step: a flying plunger that touched a body other than the
-    /// player sticks to it, a little slack in its line, and one out of time
-    /// or in the sea is back in the gun; a stuck one whose body is gone drops.
-    fn plunger_lands(&mut self, hits: &[Hit3], events: &mut Vec<Event>) {
-        match self.plunger {
-            Plunger::Flying { since } => {
-                let touched = hits.iter().find_map(|hit| match (hit.a, hit.b) {
-                    (PLUNGER, other) | (other, PLUNGER) if other != PLAYER => Some(other),
-                    _ => None,
-                });
-                let Some(plunger) = self.physics.body(PLUNGER) else {
-                    self.plunger = Plunger::Held;
+    /// The body a flying plunger of seat `seat` may stick to, or its line's
+    /// other end tie to: not their own player, and no plunger.
+    fn takes_a_plunger(seat: usize, id: u32) -> bool {
+        id != player_id(seat) && !is_plunger(id)
+    }
+
+    /// After the step: a flying plunger that touched a body sticks to it, a
+    /// little slack in its line, and one out of time or in the sea is back in
+    /// the gun; the line's other end in flight ties across to what it
+    /// touched, or is back with the player; and a stuck plunger whose body is
+    /// gone drops.
+    fn plunger_lands(&mut self, seat: usize, hits: &[Hit3], events: &mut Vec<Event>) {
+        let who = seat as u32;
+        let touched = |id: u32| {
+            hits.iter().find_map(|hit| match (hit.a, hit.b) {
+                (one, other) | (other, one) if one == id && World::takes_a_plunger(seat, other) => {
+                    Some(other)
+                }
+                _ => None,
+            })
+        };
+        let plunger = self.crew[seat].plunger;
+        if plunger.stuck_to().is_some() && self.physics.joint(plunger_stick_id(seat)).is_none() {
+            self.drop_plunger(seat);
+            events.push(Event::Dropped { seat: who });
+            return;
+        }
+        match plunger {
+            Plunger::Crossing { to, length, since } => {
+                let Some(tail) = self.physics.body(tail_id(seat)) else {
+                    self.crew[seat].plunger = Plunger::Stuck { to, length };
                     return;
                 };
-                let at = plunger.pos;
-                let stuck = touched.is_some_and(|to| self.stick(to, events));
+                let at = tail.pos;
+                let tied = (touched(tail_id(seat)))
+                    .is_some_and(|other| self.tie_across(seat, other, events));
+                let spent = self.frame >= since + self.tuning.plunger_frames || at.z < FALL_Z;
+                if !tied && spent {
+                    self.physics.remove(tail_id(seat));
+                    self.crew[seat].plunger = Plunger::Stuck { to, length };
+                    events.push(Event::Missed { seat: who });
+                }
+            }
+            Plunger::Flying { since } => {
+                let touched = touched(plunger_id(seat));
+                let Some(body) = self.physics.body(plunger_id(seat)) else {
+                    self.crew[seat].plunger = Plunger::Held;
+                    return;
+                };
+                let at = body.pos;
+                let stuck = touched.is_some_and(|to| self.stick(seat, to, events));
                 let spent = self.frame >= since + self.tuning.plunger_frames || at.z < FALL_Z;
                 if !stuck && spent {
-                    self.drop_plunger();
-                    events.push(Event::Missed);
+                    self.drop_plunger(seat);
+                    events.push(Event::Missed { seat: who });
                 }
             }
-            Plunger::Stuck { .. } => {
-                if self.physics.joint(PLUNGER_STICK).is_none() {
-                    self.drop_plunger();
-                    events.push(Event::Dropped);
-                }
-            }
-            Plunger::Held => {}
+            Plunger::Stuck { .. } | Plunger::Held => {}
         }
     }
 
-    /// The plunger back in the gun, its weld gone with it and its line, which
-    /// is tied to what it stuck to, taken away.
-    fn drop_plunger(&mut self) {
-        self.physics.remove(PLUNGER);
-        self.physics.unjoin(PLUNGER_LINE);
-        self.plunger = Plunger::Held;
+    /// Seat `seat`'s plunger back in the gun, its weld gone with it, the
+    /// line's other end if it is in flight, and its line, which is tied to
+    /// what it stuck to, taken away.
+    fn drop_plunger(&mut self, seat: usize) {
+        self.physics.remove(plunger_id(seat));
+        self.physics.remove(tail_id(seat));
+        self.physics.unjoin(plunger_line_id(seat));
+        self.crew[seat].plunger = Plunger::Held;
     }
 
-    /// Before the step: a flying plunger that would meet a body other than
-    /// the player within the step sticks where it meets it, as a plunger does,
-    /// and does not skid on along it for the rest of the step.
-    fn plunger_flies(&mut self, events: &mut Vec<Event>) {
-        let Plunger::Flying { .. } = self.plunger else {
-            return;
+    /// Seat `seat`'s line's other end, in flight, meets body `other`: the line
+    /// leaves the player and ties where the plunger is stuck to where the end
+    /// is, a little slack in it, and the gun has a new plunger. Not to the
+    /// body the plunger is stuck to, nor to a plunger, nor to the player who
+    /// shot it. A tie past [`TIES`] cuts the oldest.
+    fn tie_across(&mut self, seat: usize, other: u32, events: &mut Vec<Event>) -> bool {
+        let Plunger::Crossing { to, .. } = self.crew[seat].plunger else {
+            return false;
         };
-        let Some(plunger) = self.physics.body(PLUNGER) else {
+        let (Some(line), Some(tail)) = (
+            self.physics.joint(plunger_line_id(seat)),
+            self.physics.body(tail_id(seat)),
+        ) else {
+            return false;
+        };
+        if other == to || !World::takes_a_plunger(seat, other) {
+            return false;
+        }
+        let (anchor, at) = (line.to, tail.pos);
+        let length = ((at - anchor).length() + self.tuning.plunger_slack).max(1.0);
+        if self.ties.len() >= TIES as usize {
+            let oldest = self.ties.remove(0);
+            self.physics.unjoin(oldest);
+        }
+        let Some(id) = TIE_IDS.clone().find(|id| !self.ties.contains(id)) else {
+            return false;
+        };
+        if !self.physics.join(id, NewJoint3::rope(to, anchor, Some(other), at, length)) {
+            return false;
+        }
+        self.ties.push(id);
+        self.drop_plunger(seat);
+        self.done.tied_across = true;
+        events.push(Event::TiedAcross {
+            seat: seat as u32,
+            from: to,
+            to: other,
+        });
+        true
+    }
+
+    /// Every line tied across, as its joint.
+    pub fn tie_lines(&self) -> impl Iterator<Item = &Joint3> {
+        self.ties.iter().filter_map(|id| self.physics.joint(*id))
+    }
+
+    /// Cuts every line tied across.
+    fn cut_ties(&mut self) {
+        for id in std::mem::take(&mut self.ties) {
+            self.physics.unjoin(id);
+        }
+    }
+
+    /// Before the step: a flying plunger of seat `seat` that would meet a body
+    /// within the step sticks where it meets it, as a plunger does, and does
+    /// not skid on along it for the rest of the step; the line's other end in
+    /// flight ties across there.
+    fn plunger_flies(&mut self, seat: usize, events: &mut Vec<Event>) {
+        let id = match self.crew[seat].plunger {
+            Plunger::Flying { .. } => plunger_id(seat),
+            Plunger::Crossing { .. } => tail_id(seat),
+            Plunger::Held | Plunger::Stuck { .. } => return,
+        };
+        let Some(plunger) = self.physics.body(id) else {
             return;
         };
         let (pos, vel) = (plunger.pos, plunger.vel);
@@ -821,49 +1166,57 @@ impl World {
             return;
         }
         let ahead = vel * (1.0 / speed) * (speed * DT + PLUNGER_RADIUS);
-        let Some(hit) = self.physics.ray(pos, pos + ahead, Some(PLUNGER)) else {
+        let Some(hit) = self.physics.ray(pos, pos + ahead, Some(id)) else {
             return;
         };
-        if hit.body == PLAYER {
+        if !World::takes_a_plunger(seat, hit.body) {
             return;
         }
         let at = hit.at + hit.normal * PLUNGER_RADIUS;
-        self.physics.place(PLUNGER, at, Turn3::NONE);
-        self.physics.set_velocity(PLUNGER, Vec3::ZERO);
-        self.stick(hit.body, events);
+        self.physics.place(id, at, Turn3::NONE);
+        self.physics.set_velocity(id, Vec3::ZERO);
+        if id == plunger_id(seat) {
+            self.stick(seat, hit.body, events);
+        } else {
+            self.tie_across(seat, hit.body, events);
+        }
     }
 
-    /// The flying plunger stuck to body `to` where it is, a little slack in
-    /// its line.
-    fn stick(&mut self, to: u32, events: &mut Vec<Event>) -> bool {
-        let Some(plunger) = self.physics.body(PLUNGER) else {
+    /// Seat `seat`'s flying plunger stuck to body `to` where it is, a little
+    /// slack in its line.
+    fn stick(&mut self, seat: usize, to: u32, events: &mut Vec<Event>) -> bool {
+        let Some(plunger) = self.physics.body(plunger_id(seat)) else {
             return false;
         };
         let at = plunger.pos;
-        if !self.physics.join(PLUNGER_STICK, NewJoint3::weld(PLUNGER, Some(to))) {
+        let weld = NewJoint3::weld(plunger_id(seat), Some(to));
+        if !self.physics.join(plunger_stick_id(seat), weld) {
             return false;
         }
-        let length = (at - self.player().pos).length() + self.tuning.plunger_slack;
-        self.line_plunger(to, length);
+        let length = (at - self.player(seat).pos).length() + self.tuning.plunger_slack;
+        self.line_plunger(seat, to, length);
         self.done.stuck = true;
-        events.push(Event::Stuck { to });
+        events.push(Event::Stuck {
+            seat: seat as u32,
+            to,
+        });
         true
     }
 
-    /// The length of each link of the chain laid at the last tie.
-    pub fn link_length(&self) -> f32 {
-        self.tied_length * self.tuning.chain_slack / LINKS as f32
+    /// The length of each link of the chain laid at seat `seat`'s last tie.
+    pub fn link_length(&self, seat: usize) -> f32 {
+        self.crew[seat].tied_length * self.tuning.chain_slack / LINKS as f32
     }
 
-    /// The chain from the player at `from` to the hook at `to`, each link
-    /// moving as the line between them does there, so tying on to a plane
-    /// rolling by does not jerk it.
-    fn lay_chain(&mut self, from: Vec3, to: Vec3) {
-        let points = chain_points(from, to, self.link_length() * LINKS as f32);
-        let start = self.player().vel;
+    /// Seat `seat`'s chain from the player at `from` to the hook at `to`, each
+    /// link moving as the line between them does there, so tying on to a
+    /// plane rolling by does not jerk it.
+    fn lay_chain(&mut self, seat: usize, from: Vec3, to: Vec3) {
+        let points = chain_points(from, to, self.link_length(seat) * LINKS as f32);
+        let start = self.player(seat).vel;
         let end = self.plane().map_or(Vec3::ZERO, |plane| plane.vel);
-        let size = vec3(self.link_length(), LINK_SIDE, LINK_SIDE);
-        for (index, id) in LINK_IDS.enumerate() {
+        let size = vec3(self.link_length(seat), LINK_SIDE, LINK_SIDE);
+        for (index, id) in link_ids(seat).enumerate() {
             let (a, b) = (points[index], points[index + 1]);
             let share = (index as f32 + 0.5) / LINKS as f32;
             let link = NewBody3::dynamic(Shape3::Box { size }, (a + b) * 0.5)
@@ -874,151 +1227,247 @@ impl World {
                 .damping(0.5, 2.0);
             self.physics.add(id, link);
         }
-        for (index, joint) in LINK_JOINT_IDS.enumerate() {
+        let first = link_ids(seat).start;
+        for (index, joint) in link_joint_ids(seat).enumerate() {
             let index = index as u32;
-            let holder = index.checked_sub(1).map_or(PLAYER, |before| LINK_IDS.start + before);
-            let body = if index < LINKS { LINK_IDS.start + index } else { PLANE };
+            let holder = index.checked_sub(1).map_or(player_id(seat), |before| first + before);
+            let body = if index < LINKS { first + index } else { PLANE };
             let at = points[index as usize];
             self.physics.join(joint, NewJoint3::ball(body, Some(holder), at));
         }
-        self.chain = true;
+        self.crew[seat].chain = true;
     }
 
-    /// The chain gone, with its joints.
-    fn remove_chain(&mut self) {
-        for id in LINK_IDS {
+    /// Seat `seat`'s chain gone, with its joints.
+    fn remove_chain(&mut self, seat: usize) {
+        for id in link_ids(seat) {
             self.physics.remove(id);
         }
-        self.chain = false;
+        self.crew[seat].chain = false;
     }
 
-    /// The player lets go: the rope that pulls and the chain's first link
+    /// Seat `seat` lets go: the rope that pulls and the chain's first link
     /// leave their hands, and the chain trails from the plane.
-    fn let_go(&mut self) {
-        self.physics.unjoin(LINE);
-        self.physics.unjoin(LINK_JOINT_IDS.start);
-        self.tied = false;
+    fn let_go(&mut self, seat: usize) {
+        self.physics.unjoin(line_id(seat));
+        self.physics.unjoin(link_joint_ids(seat).start);
+        self.crew[seat].tied = false;
     }
 
     /// A fresh press of `a`: let go of the rope, or tie it to the plane's hook.
-    fn tie_or_cut(&mut self, events: &mut Vec<Event>) {
-        if self.tied {
-            self.let_go();
-            events.push(Event::Cut);
+    fn tie_or_cut(&mut self, seat: usize, events: &mut Vec<Event>) {
+        let who = seat as u32;
+        if self.crew[seat].tied {
+            self.let_go(seat);
+            events.push(Event::Cut { seat: who });
             return;
         }
-        if !self.can_tie() {
+        if !self.can_tie(seat) {
             return;
         }
         let Some(hook) = self.hook() else {
             return;
         };
-        let from = self.player().pos;
+        let from = self.player(seat).pos;
         let length = self.tuning.line_length.max((hook - from).length());
-        let line = NewJoint3::rope(PLAYER, from, Some(PLANE), hook, length);
-        self.remove_chain();
-        if self.physics.join(LINE, line) {
-            self.tied = true;
-            self.tied_at = self.frame;
-            self.tied_length = length;
-            self.lay_chain(from, hook);
+        let line = NewJoint3::rope(player_id(seat), from, Some(PLANE), hook, length);
+        self.remove_chain(seat);
+        if self.physics.join(line_id(seat), line) {
+            let frame = self.frame;
+            let member = &mut self.crew[seat];
+            member.tied = true;
+            member.tied_at = frame;
+            member.tied_length = length;
+            self.lay_chain(seat, from, hook);
             self.done.tied = true;
-            events.push(Event::Tied);
+            events.push(Event::Tied { seat: who });
         }
     }
 
-    /// The player lets go of their feet: limp for a while.
-    fn go_limp(&mut self) {
-        self.physics.set_upright(PLAYER, false);
-        self.limp = self.tuning.limp_frames.max(1);
-        self.limp_at = self.frame;
-        self.over = 0;
+    /// Seat `seat` lets go of their feet: limp for a while.
+    fn go_limp(&mut self, seat: usize) {
+        self.physics.set_upright(player_id(seat), false);
+        let (limp, frame) = (self.tuning.limp_frames.max(1), self.frame);
+        let member = &mut self.crew[seat];
+        member.limp = limp;
+        member.limp_at = frame;
+        member.over = 0;
         self.done.limp = true;
     }
 
-    /// The player on their feet at `pos`, still.
-    fn stand(&mut self, pos: Vec3) {
-        self.physics.place(PLAYER, pos, Turn3::NONE);
-        self.physics.set_velocity(PLAYER, Vec3::ZERO);
-        self.physics.set_spin(PLAYER, Vec3::ZERO);
-        self.physics.set_upright(PLAYER, true);
-        self.limp = 0;
-        self.over = 0;
+    /// Seat `seat`'s player on their feet at `pos`, still.
+    fn stand(&mut self, seat: usize, pos: Vec3) {
+        let id = player_id(seat);
+        self.physics.place(id, pos, Turn3::NONE);
+        self.physics.set_velocity(id, Vec3::ZERO);
+        self.physics.set_spin(id, Vec3::ZERO);
+        self.physics.set_upright(id, true);
+        self.crew[seat].limp = 0;
+        self.crew[seat].over = 0;
     }
 
-    /// A hard hit by the plane knocks a standing player flat, and the chain
-    /// whipping into them trips them.
-    fn knocks(&mut self, hits: &[Hit3], events: &mut Vec<Event>) {
+    /// A hard hit by the plane knocks a standing player flat, and a chain,
+    /// anyone's, whipping into them trips them.
+    fn knocks(&mut self, seat: usize, hits: &[Hit3], events: &mut Vec<Event>) {
         let tuning = &self.tuning;
-        let by = |hit: &&Hit3, what: fn(u32) -> bool, speed: f32| {
-            hit.a == PLAYER && what(hit.b) && hit.speed >= speed
-        };
-        let knocked = (hits.iter()).any(|hit| by(&hit, |b| b == PLANE, tuning.knock_speed));
-        let tripped = (hits.iter()).any(|hit| by(&hit, is_link, tuning.trip_speed));
-        if self.limp > 0 {
+        let id = player_id(seat);
+        let knocked = (hits.iter())
+            .any(|hit| hit.speed >= tuning.knock_speed && hit_between(hit, id, |b| b == PLANE));
+        let tripped =
+            (hits.iter()).any(|hit| hit.speed >= tuning.trip_speed && hit_between(hit, id, is_link));
+        if self.crew[seat].limp > 0 {
             return;
         }
+        let who = seat as u32;
         if knocked {
-            self.go_limp();
+            self.go_limp(seat);
             self.done.knocked = true;
-            events.push(Event::Knocked);
+            events.push(Event::Knocked { seat: who });
         } else if tripped {
-            self.go_limp();
+            self.go_limp(seat);
             self.done.tripped = true;
-            events.push(Event::Tripped);
+            events.push(Event::Tripped { seat: who });
         }
     }
 
-    /// Whether the rope pulls more than the player holds, lasting, or yanks
-    /// them, a change of their speed in one step that a joint's pull mostly
-    /// does not read: they then lie limp, and after a while stand where they
-    /// lie.
-    fn hold_or_fall(&mut self, events: &mut Vec<Event>) {
-        if self.limp > 0 {
-            self.limp -= 1;
-            if self.limp == 0 {
-                let lies = self.player().pos;
-                self.stand(vec3(lies.x, lies.y, lies.z.max(PLAYER_HEIGHT / 2.0)));
-                events.push(Event::Stood);
+    /// Whether a line on seat `seat` pulls more than they hold, lasting, or
+    /// yanks them, a change of their speed in one step that a joint's pull
+    /// mostly does not read: they then lie limp, and after a while stand
+    /// where they lie.
+    fn hold_or_fall(&mut self, seat: usize, events: &mut Vec<Event>) {
+        let who = seat as u32;
+        if self.crew[seat].limp > 0 {
+            self.crew[seat].limp -= 1;
+            if self.crew[seat].limp == 0 {
+                let lies = self.player(seat).pos;
+                self.stand(seat, vec3(lies.x, lies.y, lies.z.max(PLAYER_HEIGHT / 2.0)));
+                events.push(Event::Stood { seat: who });
             }
             return;
         }
-        self.over = if self.pull() > self.tuning.limp_pull {
-            self.over + 1
-        } else {
-            0
-        };
-        let yank = (self.player().vel - self.player_vel).length();
-        let on_a_line = self.tied || matches!(self.plunger, Plunger::Stuck { .. });
+        let pulled = self.pull(seat) > self.tuning.limp_pull;
+        let yank = (self.player(seat).vel - self.crew[seat].player_vel).length();
+        let on_a_line = self.lines_on(player_id(seat)).next().is_some();
         let yanked = on_a_line && yank > self.tuning.yank_speed;
-        if self.over >= self.tuning.limp_hold || yanked {
-            self.go_limp();
-            events.push(Event::Limp);
+        let member = &mut self.crew[seat];
+        member.over = if pulled { member.over + 1 } else { 0 };
+        if member.over >= self.tuning.limp_hold || yanked {
+            self.go_limp(seat);
+            events.push(Event::Limp { seat: who });
         }
     }
 
-    /// The player in the sea comes back to the start, the rope let go.
-    fn out_of_the_sea(&mut self, events: &mut Vec<Event>) {
-        if self.player().pos.z >= FALL_Z {
+    /// Lets go of every line on seat `seat`'s player that is someone else's:
+    /// a teammate's plunger stuck to them drops, and a line tied across to
+    /// them is cut. For a player who is put somewhere at once, or leaves.
+    fn free(&mut self, seat: usize, events: &mut Vec<Event>) {
+        let id = player_id(seat);
+        for other in 0..SEATS {
+            if other != seat && self.crew[other].plunger.stuck_to() == Some(id) {
+                self.drop_plunger(other);
+                events.push(Event::Dropped { seat: other as u32 });
+            }
+        }
+        let on_them: Vec<u32> = (self.tie_lines())
+            .filter(|tie| ends_on(tie, id))
+            .map(|tie| tie.id)
+            .collect();
+        for tie in on_them {
+            self.physics.unjoin(tie);
+        }
+        let physics = &self.physics;
+        self.ties.retain(|tie| physics.joint(*tie).is_some());
+    }
+
+    /// Seat `seat`'s player in the sea comes back to their start, every line
+    /// on them let go.
+    fn out_of_the_sea(&mut self, seat: usize, events: &mut Vec<Event>) {
+        if self.player(seat).pos.z >= FALL_Z {
             return;
         }
-        if self.tied {
-            self.let_go();
+        if self.crew[seat].tied {
+            self.let_go(seat);
         }
-        if self.plunger != Plunger::Held {
-            self.drop_plunger();
+        if self.crew[seat].plunger != Plunger::Held {
+            self.drop_plunger(seat);
         }
-        self.stand(START);
-        events.push(Event::Fell);
+        self.free(seat, events);
+        self.stand(seat, SPOTS[seat]);
+        events.push(Event::Fell { seat: seat as u32 });
+    }
+
+    /// A player comes on the deck at their seat's start, as they begin.
+    fn join(&mut self, seat: usize, input: &Input, events: &mut Vec<Event>) {
+        let id = player_id(seat);
+        self.physics.remove(id);
+        self.physics.add(id, new_player(&self.tuning, SPOTS[seat]));
+        self.crew[seat] = Member {
+            here: true,
+            held_a: input.a,
+            held_click: input.held(FIRE),
+            held_tie: input.held(TIE),
+            held_b: input.b,
+            ..Member::empty()
+        };
+        events.push(Event::Joined { seat: seat as u32 });
+    }
+
+    /// A player leaves the match: their body, their rope, their chain, their
+    /// plunger and every line on them go with them.
+    fn leave(&mut self, seat: usize, events: &mut Vec<Event>) {
+        self.free(seat, events);
+        self.drop_plunger(seat);
+        self.remove_chain(seat);
+        self.physics.unjoin(line_id(seat));
+        self.physics.remove(player_id(seat));
+        self.crew[seat] = Member::empty();
+        events.push(Event::Left { seat: seat as u32 });
+    }
+
+    /// A seat whose player has left, which the engine says by an away input,
+    /// leaves the deck; a seat whose player is in the match and not on the
+    /// deck comes on in a round's prep, so a player who joins during a catch
+    /// watches until the next round (decision 8).
+    fn comings_and_goings(&mut self, inputs: &[Input], events: &mut Vec<Event>) {
+        for seat in 0..SEATS {
+            let input = inputs.get(seat).copied().unwrap_or(Input::AWAY);
+            let here = self.crew[seat].here;
+            if here && input.away {
+                self.leave(seat, events);
+            } else if !here && !input.away && self.phase == Phase::Prep {
+                self.join(seat, &input, events);
+            }
+        }
     }
 
     /// The plane, landing at its speed, as a body the physics moves: its mass
-    /// the tuning's count of players.
+    /// the tuning's count of players for each player of the crew.
+    /// What was joined to the plane on its approach, a plunger and its line or
+    /// a line tied across, is joined again as it was: the plane is made anew,
+    /// and its joints went with the body it was.
     fn touch_down(&mut self) {
+        let kept: Vec<(u32, NewJoint3)> = (self.physics.joints())
+            .filter(|joint| ends_on(joint, PLANE))
+            .map(|joint| {
+                let again = match joint.kind {
+                    JointKind3::Weld => NewJoint3::weld(joint.a, joint.b),
+                    kind => NewJoint3 {
+                        kind,
+                        a: joint.a,
+                        at_a: joint.from,
+                        b: joint.b,
+                        at_b: joint.to,
+                    },
+                };
+                (joint.id, again)
+            })
+            .collect();
         self.physics.remove(PLANE);
-        let player = self.physics.mass(PLAYER).unwrap_or(1.0);
+        let crew = self.crew_size().max(1) as f32;
+        let player = self.weight() / self.tuning.gravity.max(f32::MIN_POSITIVE);
         let volume = PLANE_SIZE.x * PLANE_SIZE.y * PLANE_SIZE.z;
-        let density = (self.tuning.plane_mass * player / volume).max(f32::MIN_POSITIVE);
+        let mass = self.tuning.plane_mass * crew * player.max(1.0);
+        let density = (mass / volume).max(f32::MIN_POSITIVE);
         let vel = vec3(self.tuning.landing_speed, 0.0, 0.0);
         let plane = NewBody3::dynamic(Shape3::Box { size: PLANE_SIZE }, TOUCHDOWN)
             .density(density)
@@ -1026,12 +1475,15 @@ impl World {
             .velocity(vel)
             .damping(0.0, 0.5);
         self.physics.add(PLANE, plane);
+        for (id, joint) in kept {
+            self.physics.join(id, joint);
+        }
         self.plane_vel = vel;
         self.damage = 0.0;
         self.still = 0;
     }
 
-    /// One step of a catch: the plane's damage from a jolt and from the rope's
+    /// One step of a catch: the plane's damage from a jolt and from the lines'
     /// strain, then whether it is lost, still, or out of time.
     fn catch(&mut self, events: &mut Vec<Event>) {
         let tuning = &self.tuning;
@@ -1043,11 +1495,7 @@ impl World {
         if jolt > tuning.jolt_free {
             self.damage += (jolt - tuning.jolt_free) * tuning.jolt_cost;
         }
-        let on_plane = matches!(self.plunger, Plunger::Stuck { to: PLANE, .. });
-        let pulls = (self.physics.joint(LINE).map(|line| line.pull))
-            .into_iter()
-            .chain(on_plane.then(|| self.physics.joint(PLUNGER_LINE)).flatten().map(|line| line.pull))
-            .reduce(|a, b| a + b);
+        let pulls = self.lines_on(PLANE).map(|line| line.pull).reduce(|a, b| a + b);
         if let (Some(pull), Some(mass)) = (pulls, self.physics.mass(PLANE)) {
             let strain = pull / (mass * tuning.gravity).max(f32::MIN_POSITIVE);
             if strain > tuning.airframe {
@@ -1059,11 +1507,15 @@ impl World {
 
         if pos.z < FALL_Z {
             self.physics.remove(PLANE);
-            self.remove_chain();
-            if on_plane {
-                self.drop_plunger();
+            for seat in 0..SEATS {
+                self.remove_chain(seat);
+                self.crew[seat].tied = false;
+                if self.crew[seat].plunger.stuck_to() == Some(PLANE) {
+                    self.drop_plunger(seat);
+                }
             }
-            self.tied = false;
+            let physics = &self.physics;
+            self.ties.retain(|id| physics.joint(*id).is_some());
             self.lost += 1;
             self.done.lost = true;
             self.outcome = Some(Outcome {
@@ -1100,15 +1552,18 @@ impl World {
         }
     }
 
-    /// The results shown: the next round, with the plane and the rope gone,
+    /// The results shown: the next round, with the plane and the lines gone,
     /// and after the last plane lost a new run.
     fn next_round(&mut self, events: &mut Vec<Event>) {
         self.physics.remove(PLANE);
-        self.remove_chain();
-        if self.plunger != Plunger::Held {
-            self.drop_plunger();
+        for seat in 0..SEATS {
+            self.remove_chain(seat);
+            if self.crew[seat].plunger != Plunger::Held {
+                self.drop_plunger(seat);
+            }
+            self.crew[seat].tied = false;
         }
-        self.tied = false;
+        self.cut_ties();
         self.outcome = None;
         if self.lost >= LIVES {
             events.push(Event::RunOver { money: self.money });
@@ -1160,14 +1615,14 @@ impl World {
         }
     }
 
-    /// The rope's two ends as they are now, the player's first.
-    pub fn line_ends(&self) -> Option<(Vec3, Vec3)> {
-        self.physics.joint(LINE).map(|line| (line.from, line.to))
+    /// Seat `seat`'s rope's two ends as they are now, the player's first.
+    pub fn line_ends(&self, seat: usize) -> Option<(Vec3, Vec3)> {
+        self.physics.joint(line_id(seat)).map(|line| (line.from, line.to))
     }
 
-    /// The capsule's place, turn and velocity, for the ragdoll.
-    pub fn pose(&self) -> Pose {
-        let player = self.player();
+    /// Seat `seat`'s capsule's place, turn and velocity, for the ragdoll.
+    pub fn pose(&self, seat: usize) -> Pose {
+        let player = self.player(seat);
         Pose {
             pos: player.pos,
             turn: player.turn,
@@ -1175,18 +1630,22 @@ impl World {
         }
     }
 
-    /// The player's turn as drawn: the heading standing, the body's own lying.
-    pub fn player_turn(&self) -> Turn3 {
-        if self.limp > 0 {
-            self.player().turn
+    /// Seat `seat`'s turn as drawn: the heading standing, the body's own
+    /// lying.
+    pub fn player_turn(&self, seat: usize) -> Turn3 {
+        if self.crew[seat].limp > 0 {
+            self.player(seat).turn
         } else {
-            Turn3::about_z(self.heading)
+            Turn3::about_z(self.crew[seat].heading)
         }
     }
 
-    /// The line in the middle of the screen: what the pilot says, or what the
-    /// plane paid.
-    pub fn banner(&self) -> Option<String> {
+    /// The line in the middle of seat `seat`'s screen: what the pilot says,
+    /// what the plane paid, or that they come on at the next round.
+    pub fn banner(&self, seat: usize) -> Option<String> {
+        if !self.here(seat) {
+            return Some("YOU JOIN AT THE NEXT ROUND.".to_string());
+        }
         match (self.phase, self.outcome) {
             (Phase::Prep, _) => Some(format!("ROUND {}. STAND BY.", self.round)),
             (Phase::Approach, _) => Some("INCOMING: BIPLANE. ROUTINE.".to_string()),
@@ -1203,15 +1662,15 @@ impl World {
         }
     }
 
-    /// The reticle in the middle of the picture, where the plunger goes: a
-    /// cross, light with corners round it when it locks on something in
-    /// range, and the name of what. None while limp.
-    fn draw_reticle(&self, d: &mut DrawList) {
-        if self.limp > 0 {
+    /// The reticle in the middle of seat `seat`'s picture, where the plunger
+    /// goes: a cross, light with corners round it when it locks on something
+    /// in range, and the name of what. None while limp or off the deck.
+    fn draw_reticle(&self, seat: usize, d: &mut DrawList) {
+        if !self.here(seat) || self.crew[seat].limp > 0 {
             return;
         }
         let middle = vec2(CANVAS_SIZE.0 as f32 / 2.0, CANVAS_SIZE.1 as f32 / 2.0);
-        let aim = self.aim();
+        let aim = self.aim(seat);
         let ink = if aim.is_some() { HUD_INK } else { RETICLE_OFF };
         let arms = [
             Rect::new(middle.x - 7.0, middle.y - 1.0, 5.0, 2.0),
@@ -1242,135 +1701,75 @@ impl World {
             .tag("reticle", 2);
     }
 
-    /// What the buttons do now, for the hint bar.
-    pub fn hints(&self) -> Vec<Hint> {
+    /// What the buttons do now for seat `seat`, for the hint bar.
+    pub fn hints(&self, seat: usize) -> Vec<Hint> {
         let mut hints = Vec::new();
-        if self.tied {
+        if !self.here(seat) {
+            return hints;
+        }
+        let member = &self.crew[seat];
+        if member.tied {
             hints.push(Hint::key(buttons::A, "let go"));
-        } else if self.can_tie() {
+        } else if self.can_tie(seat) {
             hints.push(Hint::key(buttons::A, "tie the rope"));
-        } else if self.hook_near() {
+        } else if self.hook_near(seat) {
             hints.push(Hint::note("get by the hook to tie"));
         }
-        if self.limp == 0 {
-            match self.plunger {
-                Plunger::Held => hints.push(Hint::key("click", "shoot")),
-                Plunger::Flying { .. } => {}
+        if member.limp == 0 {
+            match member.plunger {
+                Plunger::Held => hints.push(Hint::key("{fire}", "shoot")),
+                Plunger::Flying { .. } | Plunger::Crossing { .. } => {}
                 Plunger::Stuck { .. } => {
-                    hints.push(Hint::key("hold click", "reel"));
+                    hints.push(Hint::key("hold {fire}", "reel"));
                     hints.push(Hint::key(buttons::B, "drop"));
+                    hints.push(Hint::key("{tie}", "tie across"));
                 }
             }
         }
-        if hints.len() <= 1 && !self.hook_near() {
-            hints.insert(0, Hint::note("arrows walk, mouse looks"));
+        if hints.len() <= 1 && !self.hook_near(seat) {
+            hints.insert(0, Hint::note("walk, look about"));
         }
         BAR.fit(hints)
     }
-}
 
-impl Game for World {
-    const NAME: &'static str = "landho";
-    const TITLE: &'static str = "Land Ho!";
-
-    const CANVAS_SIZE: (u32, u32) = CANVAS_SIZE;
-
-    /// Mouse look (the engine's A166, decision 3): the window holds the mouse,
-    /// and each step's input has how far it moved.
-    const LOOK: bool = true;
-
-    /// Every file in `assets/`, by its path from that folder, embedded with
-    /// `include_bytes!`. A test fails on a file there that this list leaves
-    /// out.
-    const ASSETS: &'static [AssetFile<'static>] = &[AssetFile {
-        name: "palette.txt",
-        bytes: include_bytes!("../assets/palette.txt"),
-    }];
-
-    type Tuning = Tuning;
-    type Event = Event;
-    type Frame = DrawList;
-
-    /// The deck has no chance in it yet, so the seed changes nothing.
-    fn new(seed: u64, tuning: Tuning) -> Self {
-        let mut physics = World::build(&tuning);
-        physics.step();
-        World {
-            rng: Rng::new(seed),
-            tuning,
-            physics,
-            frame: 0,
-            heading: START_HEADING,
-            tilt: 0.1,
-            held_a: false,
-            held_click: false,
-            held_b: false,
-            plunger: Plunger::Held,
-            tied: false,
-            tied_at: 0,
-            tied_length: 0.0,
-            chain: false,
-            over: 0,
-            limp: 0,
-            limp_at: 0,
-            player_vel: Vec3::ZERO,
-            phase: Phase::Prep,
-            phase_frames: 0,
-            plane_vel: Vec3::ZERO,
-            damage: 0.0,
-            still: 0,
-            round: 1,
-            money: 0,
-            lost: 0,
-            outcome: None,
-            done: Done::default(),
-            ragdoll: Decor::new(),
+    /// The figure of seat `seat`'s player, a vest and a yellow helmet turned
+    /// the way they face; lying limp, the ragdoll laid for this limp, or the
+    /// figure as the capsule lies until there is one.
+    fn draw_player(&self, seat: usize, d: &mut DrawList) {
+        let member = &self.crew[seat];
+        let flopped = Cell::new(false);
+        if member.limp > 0 {
+            member.ragdoll.show(d, |ragdoll, d: &mut DrawList| {
+                if ragdoll.laid_for != member.limp_at {
+                    return;
+                }
+                for (index, (part, pos, turn)) in ragdoll.parts().enumerate() {
+                    d.block(pos, part.size, part.color)
+                        .orient(turn)
+                        .tag(part.tag, part_id(seat, part.tag, index));
+                }
+                flopped.set(true);
+            });
+        }
+        if !flopped.get() {
+            let (pos, turn) = (self.player(seat).pos, self.player_turn(seat));
+            for (index, part) in ragdoll::PARTS.into_iter().enumerate() {
+                d.block(pos + turn.apply(part.at), part.size, part.color)
+                    .orient(turn)
+                    .tag(part.tag, part_id(seat, part.tag, index));
+            }
         }
     }
 
-    fn step(&mut self, input: &Input, events: &mut Vec<Event>) {
-        self.frame += 1;
-        self.look(input);
-        if input.a && !self.held_a {
-            self.tie_or_cut(events);
-        }
-        self.held_a = input.a;
-        self.gun(input, events);
-        self.plunger_flies(events);
-        self.walk(input);
-
-        let hits = self.physics.step();
-
-        self.plunger_lands(&hits, events);
-        self.knocks(&hits, events);
-        self.hold_or_fall(events);
-        self.run_round(events);
-        self.out_of_the_sea(events);
-        self.player_vel = self.player().vel;
-
-        // The decoration, last: a limp player's ragdoll follows the capsule,
-        // laid afresh at each limp.
-        let (gravity, limp, limp_at) = (self.tuning.gravity, self.limp, self.limp_at);
-        let pose = self.pose();
-        self.ragdoll.step(
-            self.frame,
-            || Ragdoll::laid(gravity, limp_at, pose),
-            |ragdoll| match limp {
-                0 => {}
-                _ if ragdoll.laid_for == limp_at => ragdoll.follow(pose),
-                _ => *ragdoll = Ragdoll::laid(gravity, limp_at, pose),
-            },
-        );
-    }
-
-    fn draw(&self, d: &mut DrawList) {
+    /// The deck as it is, from seat `seat`'s camera.
+    fn draw_scene(&self, seat: usize, d: &mut DrawList) {
         // The scene is drawn by its light (the engine's A175): each face
         // between two colors of its ramp, warm where the sun is on it and
         // cool in the shade, a sky that pales to the horizon and a haze that
         // takes the far sea into it. Everything casts a shadow but the sea.
         let tuning = &self.tuning;
         let haze = Color::rgba(HORIZON.r, HORIZON.g, HORIZON.b, tuning.haze_most);
-        d.scene(self.camera())
+        d.scene(self.camera(seat))
             .light(LIGHT)
             .shadows(tuning.shadow_reach)
             .soft()
@@ -1423,84 +1822,85 @@ impl Game for World {
             }
         }
 
-        // The player: a figure in a vest and a yellow helmet, turned the way
-        // they face; lying limp, the ragdoll laid for this limp, or the figure
-        // as the capsule lies until there is one.
-        let flopped = Cell::new(false);
-        if self.limp > 0 {
-            self.ragdoll.show(d, |ragdoll, d: &mut DrawList| {
-                if ragdoll.laid_for != self.limp_at {
-                    return;
+        let side = PLUNGER_RADIUS * 2.0;
+        for crew in self.seats() {
+            self.draw_player(crew, d);
+            // The plunger, a dark cup, and its line while it is stuck; and
+            // the line's other end in flight.
+            for id in [plunger_id(crew), tail_id(crew)] {
+                if let Some(plunger) = self.physics.body(id) {
+                    d.block(plunger.pos, vec3(side, side, side), DARK)
+                        .orient(plunger.turn)
+                        .tag("plunger", id);
                 }
-                for (index, (part, pos, turn)) in ragdoll.parts().enumerate() {
-                    d.block(pos, part.size, part.color)
-                        .orient(turn)
-                        .tag(part.tag, part_id(part.tag, index));
-                }
-                flopped.set(true);
-            });
+            }
+            if let Some(line) = self.physics.joint(plunger_line_id(crew)) {
+                draw_line(d, line.from, line.to, "plunger_line", line.id);
+            }
         }
-        if !flopped.get() {
-            let (pos, turn) = (self.player().pos, self.player_turn());
-            for (index, part) in ragdoll::PARTS.into_iter().enumerate() {
-                d.block(pos + turn.apply(part.at), part.size, part.color)
-                    .orient(turn)
-                    .tag(part.tag, part_id(part.tag, index));
+        // Each line tied across, a cup at each end.
+        for tie in self.tie_lines() {
+            draw_line(d, tie.from, tie.to, "tie", tie.id);
+            for end in [tie.from, tie.to] {
+                d.block(end, vec3(side, side, side), DARK).tag("tie", tie.id);
             }
         }
 
-        // The plunger, a dark cup, and its line while it is stuck.
-        if let Some(plunger) = self.physics.body(PLUNGER) {
-            let side = PLUNGER_RADIUS * 2.0;
-            d.block(plunger.pos, vec3(side, side, side), DARK)
-                .orient(plunger.turn)
-                .tag("plunger", PLUNGER);
-        }
-        if let Some(line) = self.physics.joint(PLUNGER_LINE) {
-            let gap = line.to - line.from;
-            let middle = line.from + gap * 0.5;
-            d.block(middle, vec3(gap.length().max(0.5), 0.8, 0.8), ROPE)
-                .orient(along(gap))
-                .tag("plunger_line", PLUNGER_LINE);
-        }
-
-        // The chain, each link as its body lies.
-        let size = vec3(self.link_length(), LINK_SIDE, LINK_SIDE);
+        // The chains, each link as its body lies, a seat's links as long as
+        // that seat's last tie made them.
         for link in (self.physics.bodies()).filter(|body| is_link(body.id)) {
+            let Some((crew, _)) = seat_of(link.id) else {
+                continue;
+            };
+            let size = vec3(self.link_length(crew), LINK_SIDE, LINK_SIDE);
             d.block(link.pos, size, ROPE)
                 .orient(link.turn)
                 .tag("rope", link.id);
         }
         d.end_scene();
+    }
 
-        // The HUD: the run on the left, the rope's pull on the right, the
-        // banner in the middle, and the hint bar along the bottom.
-        let run = format!(
-            "ROUND {}  ${}  LOST {}/{LIVES}",
-            self.round, self.money, self.lost
-        );
+    /// Seat `seat`'s HUD: the run on the left, the pull on them under it, the
+    /// banner in the middle, what the plunger holds low on the left, the
+    /// reticle, and the hint bar along the bottom.
+    fn draw_hud(&self, seat: usize, d: &mut DrawList) {
+        let crew = self.crew_size();
+        let run = if crew > 1 {
+            format!(
+                "ROUND {}  ${}  LOST {}/{LIVES}  CREW {crew}",
+                self.round, self.money, self.lost
+            )
+        } else {
+            format!(
+                "ROUND {}  ${}  LOST {}/{LIVES}",
+                self.round, self.money, self.lost
+            )
+        };
         d.text_scaled(HUD_POS, run, TEXT_SCALE, HUD_INK)
             .tag("hud", 0);
-        let state = match (self.limp > 0, self.tied) {
-            (true, _) => Some(format!(
-                "LIMP  PULL {}%",
-                (self.pull() * 100.0).round() as i32
-            )),
-            (false, true) => Some(format!("PULL {}%", (self.pull() * 100.0).round() as i32)),
-            (false, false) => None,
-        };
-        if let Some(state) = state {
-            d.text_scaled(vec2(12.0, 34.0), state, TEXT_SCALE, HUD_INK)
-                .tag("hud", 0);
+        if self.here(seat) {
+            let member = &self.crew[seat];
+            let pull = (self.pull(seat) * 100.0).round() as i32;
+            let state = match (member.limp > 0, member.tied) {
+                (true, _) => Some(format!("LIMP  PULL {pull}%")),
+                (false, true) => Some(format!("PULL {pull}%")),
+                (false, false) => None,
+            };
+            if let Some(state) = state {
+                d.text_scaled(vec2(12.0, 34.0), state, TEXT_SCALE, HUD_INK)
+                    .tag("hud", 0);
+            }
+            // What the plunger holds, low on the left, clear of the banner.
+            if let Plunger::Stuck { to, length } | Plunger::Crossing { to, length, .. } =
+                member.plunger
+            {
+                let meters = (length / UNITS_PER_METER).round() as u32;
+                let line = format!("PLUNGER ON {}  {meters}M", World::name_of(to));
+                d.text_scaled(vec2(12.0, 312.0), line, TEXT_SCALE, HUD_INK)
+                    .tag("hud", 1);
+            }
         }
-        // What the plunger holds, low on the left, clear of the banner.
-        if let Plunger::Stuck { to, length } = self.plunger {
-            let meters = (length / UNITS_PER_METER).round() as u32;
-            let line = format!("PLUNGER ON {}  {meters}M", World::name_of(to));
-            d.text_scaled(vec2(12.0, 312.0), line, TEXT_SCALE, HUD_INK)
-                .tag("hud", 1);
-        }
-        if let Some(banner) = self.banner() {
+        if let Some(banner) = self.banner(seat) {
             let cell = 8.0 * TEXT_SCALE as f32;
             let width = buttons::shown_len(&banner) as f32 * cell;
             let at = vec2((CANVAS_SIZE.0 as f32 - width) / 2.0, 80.0);
@@ -1511,8 +1911,167 @@ impl Game for World {
             .tag("hud", 0);
             d.text_scaled(at, banner, TEXT_SCALE, HUD_INK).tag("hud", 0);
         }
-        self.draw_reticle(d);
-        BAR.draw(&self.hints(), d);
+        self.draw_reticle(seat, d);
+        BAR.draw(&self.hints(seat), d);
+    }
+
+    /// One seat's turn of a step, before the physics: what their buttons do.
+    fn act(&mut self, seat: usize, input: &Input, events: &mut Vec<Event>) {
+        if input.a && !self.crew[seat].held_a {
+            self.tie_or_cut(seat, events);
+        }
+        self.crew[seat].held_a = input.a;
+        self.gun(seat, input, events);
+        self.plunger_flies(seat, events);
+    }
+
+    /// A limp player's ragdoll follows the capsule, laid afresh at each limp.
+    fn decorate(&self, seat: usize) {
+        let member = &self.crew[seat];
+        let (gravity, limp, limp_at) = (self.tuning.gravity, member.limp, member.limp_at);
+        let pose = self.pose(seat);
+        member.ragdoll.step(
+            self.frame,
+            || Ragdoll::laid(gravity, limp_at, pose),
+            |ragdoll| match limp {
+                0 => {}
+                _ if ragdoll.laid_for == limp_at => ragdoll.follow(pose),
+                _ => *ragdoll = Ragdoll::laid(gravity, limp_at, pose),
+            },
+        );
+    }
+}
+
+impl Game for World {
+    const NAME: &'static str = "landho";
+    const TITLE: &'static str = "Land Ho!";
+
+    const CANVAS_SIZE: (u32, u32) = CANVAS_SIZE;
+
+    /// Mouse look (the engine's A166, decision 3): the window holds the mouse,
+    /// and each step's input has how far it moved.
+    const LOOK: bool = true;
+
+    /// The gun's two clicks, as actions (the engine's A180), so a pad has
+    /// them on its triggers and a player may bind them elsewhere: `fire`
+    /// shoots and reels, `tie` ties the line across. Add a new one at the
+    /// end, so old scripts and replays mean what they meant.
+    const ACTIONS: &'static [Action] = &[
+        Action::new("fire", "Shoot and reel")
+            .key(Bind::MouseLeft)
+            .pad(Bind::PadRT),
+        Action::new("tie", "Tie across")
+            .key(Bind::MouseRight)
+            .pad(Bind::PadLT),
+    ];
+
+    /// A crew of up to six (decision 7), in a rollback match through the
+    /// engine's hub (A128, A140): a host may start with fewer, and the seats
+    /// past them are away. A friend of a player in it may join it running
+    /// (A142), and comes on the deck at the next round's prep (decision 8).
+    const PLAYERS: u32 = SEATS as u32;
+    const NETCODE: Netcode = Netcode::Rollback;
+    const JOIN_RUNNING: Joining = Joining::Friends;
+
+    /// Every file in `assets/`, by its path from that folder, embedded with
+    /// `include_bytes!`. A test fails on a file there that this list leaves
+    /// out.
+    const ASSETS: &'static [AssetFile<'static>] = &[AssetFile {
+        name: "palette.txt",
+        bytes: include_bytes!("../assets/palette.txt"),
+    }];
+
+    type Tuning = Tuning;
+    type Event = Event;
+    type Frame = DrawList;
+
+    /// The deck has no chance in it yet, so the seed changes nothing. The
+    /// first seat's player is on the deck from frame 0; the others come on in
+    /// the first step, if they play.
+    fn new(seed: u64, tuning: Tuning) -> Self {
+        let mut physics = World::build(&tuning);
+        physics.step();
+        let mut crew: Vec<Member> = (0..SEATS).map(|_| Member::empty()).collect();
+        crew[0].here = true;
+        World {
+            rng: Rng::new(seed),
+            tuning,
+            physics,
+            frame: 0,
+            crew,
+            ties: Vec::new(),
+            phase: Phase::Prep,
+            phase_frames: 0,
+            plane_vel: Vec3::ZERO,
+            damage: 0.0,
+            still: 0,
+            round: 1,
+            money: 0,
+            lost: 0,
+            outcome: None,
+            done: Done::default(),
+        }
+    }
+
+    /// A game of one player: the first seat, and no one in the others.
+    fn step(&mut self, input: &Input, events: &mut Vec<Event>) {
+        let mut inputs = [Input::AWAY; SEATS];
+        inputs[0] = *input;
+        self.step_players(&inputs, events);
+    }
+
+    /// Every seat alike, in seat order at each stage, so no one's move of a
+    /// frame is seen first: who comes and goes, every view turned, every
+    /// player's buttons, every walk, the physics, then what it did to each.
+    fn step_players(&mut self, inputs: &[Input], events: &mut Vec<Event>) {
+        self.frame += 1;
+        self.comings_and_goings(inputs, events);
+        let input = |seat: usize| inputs.get(seat).copied().unwrap_or(Input::AWAY);
+        let seats: Vec<usize> = self.seats().collect();
+        for &seat in &seats {
+            self.look(seat, &input(seat));
+        }
+        for &seat in &seats {
+            self.act(seat, &input(seat), events);
+        }
+        for &seat in &seats {
+            self.walk(seat, &input(seat));
+        }
+
+        let hits = self.physics.step();
+
+        for &seat in &seats {
+            self.plunger_lands(seat, &hits, events);
+        }
+        let physics = &self.physics;
+        self.ties.retain(|id| physics.joint(*id).is_some());
+        for &seat in &seats {
+            self.knocks(seat, &hits, events);
+        }
+        for &seat in &seats {
+            self.hold_or_fall(seat, events);
+        }
+        self.run_round(events);
+        for &seat in &seats {
+            self.out_of_the_sea(seat, events);
+            self.crew[seat].player_vel = self.player(seat).vel;
+        }
+        // The decoration, last.
+        for &seat in &seats {
+            self.decorate(seat);
+        }
+    }
+
+    fn draw(&self, d: &mut DrawList) {
+        self.draw_seat(0, d);
+    }
+
+    /// What seat `seat` sees: the deck from behind their shoulder, or from
+    /// their start while they wait to come on, and their own HUD.
+    fn draw_seat(&self, seat: u32, d: &mut DrawList) {
+        let seat = (seat as usize).min(SEATS - 1);
+        self.draw_scene(seat, d);
+        self.draw_hud(seat, d);
     }
 
     fn set_tuning(&mut self, tuning: Tuning) {
@@ -1520,10 +2079,13 @@ impl Game for World {
         self.tuning = tuning;
     }
 
-    /// No body's place or turn is not finite, the rope is there when it is
-    /// tied and only then, the player is held upright when not limp and only
-    /// then, the plane is there in the phases that have one, and the view's
-    /// angles and the damage are in their ranges.
+    /// No body's place or turn is not finite; for each seat, the body is
+    /// there when the player is on the deck and only then, the rope is there
+    /// when it is tied and only then, the chain and the plunger are as the
+    /// state says, the player is held upright when not limp and only then,
+    /// and the view's angles are in their ranges; the ties are as listed, the
+    /// plane is there in the phases that have one, and the damage is in its
+    /// range.
     fn check_invariants(&self) -> Result<(), String> {
         for body in self.physics.bodies() {
             if !(body.pos.is_finite() && body.turn.is_finite()) {
@@ -1533,42 +2095,18 @@ impl Game for World {
                 ));
             }
         }
-        let line = self.physics.joint(LINE);
-        let tied_to = line.map(|line| (line.a, line.b));
-        if tied_to != self.tied.then_some((PLAYER, Some(PLANE))) {
-            return Err(format!(
-                "the rope is tied is {} and the joint is {line:?}",
-                self.tied
-            ));
+        if self.crew.len() != SEATS {
+            return Err(format!("{} seats, not {SEATS}", self.crew.len()));
         }
-        let links = LINK_IDS.filter(|id| self.physics.body(*id).is_some()).count();
-        if links != if self.chain { LINKS as usize } else { 0 } || (self.tied && !self.chain) {
-            return Err(format!(
-                "{links} links with the chain there {} and tied {}",
-                self.chain, self.tied
-            ));
+        for (seat, member) in self.crew.iter().enumerate() {
+            self.check_seat(seat, member)?;
         }
-        let joints = (
-            self.physics.body(PLUNGER).is_some(),
-            self.physics.joint(PLUNGER_STICK).is_some(),
-            self.physics.joint(PLUNGER_LINE).is_some(),
-        );
-        let wanted = match self.plunger {
-            Plunger::Held => (false, false, false),
-            Plunger::Flying { .. } => (true, false, false),
-            Plunger::Stuck { .. } => (true, true, true),
-        };
-        if joints != wanted {
+        let joined = TIE_IDS.filter(|id| self.physics.joint(*id).is_some()).count();
+        let listed = self.ties.iter().all(|id| TIE_IDS.contains(id));
+        if !listed || joined != self.ties.len() || self.ties.len() > TIES as usize {
             return Err(format!(
-                "the plunger is {:?} with its body, weld and line there {joints:?}",
-                self.plunger
-            ));
-        }
-        if self.player().upright != (self.limp == 0) {
-            return Err(format!(
-                "the player is limp for {} frames and upright is {}",
-                self.limp,
-                self.player().upright
+                "the ties are {:?} and {joined} of their joints are there",
+                self.ties
             ));
         }
         let wants_plane = match self.phase {
@@ -1583,15 +2121,6 @@ impl Game for World {
                 self.plane().is_some()
             ));
         }
-        if !(-PI..=PI).contains(&self.heading) {
-            return Err(format!(
-                "the heading is {}, outside -pi to pi",
-                self.heading
-            ));
-        }
-        if !(-self.tuning.tilt_up..=self.tuning.tilt_down).contains(&self.tilt) {
-            return Err(format!("the view's tilt is {}", self.tilt));
-        }
         if !(0.0..=1.0).contains(&self.damage) {
             return Err(format!("the plane's damage is {}", self.damage));
         }
@@ -1601,8 +2130,8 @@ impl Game for World {
         Ok(())
     }
 
-    /// The rope tied, the player limp and knocked flat, a plane caught and one
-    /// lost.
+    /// The rope tied, a player limp, knocked flat and tripped, the plunger
+    /// shot, stuck and tied across, a plane caught and one lost.
     fn goals(&self, goals: &mut Goals) {
         goals.reach("tied", self.done.tied);
         goals.reach("limp", self.done.limp);
@@ -1610,24 +2139,28 @@ impl Game for World {
         goals.reach("tripped", self.done.tripped);
         goals.reach("shot", self.done.shot);
         goals.reach("stuck", self.done.stuck);
+        goals.reach("tied_across", self.done.tied_across);
         goals.reach("caught", self.done.caught);
         goals.reach("lost", self.done.lost);
     }
 
-    /// The player's cell, the phase, whether the rope is tied, and whether the
-    /// player is limp.
+    /// The first seat's cell, the phase, whether its rope is tied, and
+    /// whether its player is limp.
     fn place(&self, place: &mut Place) {
-        let pos = self.player().pos;
+        let Some(player) = self.physics.body(PLAYER) else {
+            return;
+        };
+        let pos = player.pos;
         place.key("x", (pos.x / 32.0) as i32);
         place.key("y", (pos.y / 32.0) as i32);
         place.key("phase", self.phase as i32);
-        place.key("tied", self.tied);
-        place.key("limp", self.limp > 0);
+        place.key("tied", self.crew[0].tied);
+        place.key("limp", self.crew[0].limp > 0);
         place.at(pos.x as i32, (pos.y + DECK_WIDTH / 2.0) as i32);
     }
 
     /// A walk: a turn of the view, then one or two arrows held for a while,
-    /// sometimes with `a`.
+    /// sometimes with `a`, or a shot, a reel, a drop or a tie across.
     fn next_move(&self, rng: &mut Rng) -> Option<Move> {
         let arrows = [
             "up",
@@ -1644,20 +2177,91 @@ impl Game for World {
         let turn = rng.range_i32(-60, 61);
         let tie = if rng.range_i32(0, 3) == 0 { "a " } else { "" };
         let tilt = rng.range_i32(-40, 120);
-        let gun = match rng.range_i32(0, 6) {
-            0 => "mouse_left ".to_string(),
-            1 => format!("mouse_left:{} ", rng.range_i32(30, 90)),
+        let gun = match rng.range_i32(0, 7) {
+            0 => "fire ".to_string(),
+            1 => format!("fire:{} ", rng.range_i32(30, 90)),
             2 => "b ".to_string(),
+            3 => "tie ".to_string(),
             _ => String::new(),
         };
         let script = format!("~{turn},{tilt}:5 {tie}{gun}{held}:{frames}");
-        let script = Script::parse_inline(&script)
+        let script = Script::parse_for::<World>(&script)
             .unwrap_or_else(|error| panic!("a walk is a script: {error:?}"));
         Some(Move::new(script).rest(30))
     }
 
-    /// The player nearly still.
+    /// The first seat's player nearly still.
     fn at_rest(&self) -> bool {
-        self.player().vel.length() < 2.0
+        self.physics.body(PLAYER).is_none_or(|player| player.vel.length() < 2.0)
+    }
+}
+
+impl World {
+    /// The invariants of one seat, for [`World::check_invariants`].
+    fn check_seat(&self, seat: usize, member: &Member) -> Result<(), String> {
+        let body = self.physics.body(player_id(seat));
+        if body.is_some() != member.here {
+            return Err(format!(
+                "seat {seat} is on the deck is {} and its body is there is {}",
+                member.here,
+                body.is_some()
+            ));
+        }
+        let line = self.physics.joint(line_id(seat));
+        let tied_to = line.map(|line| (line.a, line.b));
+        if tied_to != member.tied.then_some((player_id(seat), Some(PLANE))) {
+            return Err(format!(
+                "seat {seat}'s rope is tied is {} and the joint is {line:?}",
+                member.tied
+            ));
+        }
+        let links = (link_ids(seat)).filter(|id| self.physics.body(*id).is_some()).count();
+        if links != if member.chain { LINKS as usize } else { 0 } || (member.tied && !member.chain)
+        {
+            return Err(format!(
+                "seat {seat} has {links} links with the chain there {} and tied {}",
+                member.chain, member.tied
+            ));
+        }
+        let joints = (
+            self.physics.body(plunger_id(seat)).is_some(),
+            self.physics.joint(plunger_stick_id(seat)).is_some(),
+            self.physics.joint(plunger_line_id(seat)).is_some(),
+            self.physics.body(tail_id(seat)).is_some(),
+        );
+        let wanted = match member.plunger {
+            Plunger::Held => (false, false, false, false),
+            Plunger::Flying { .. } => (true, false, false, false),
+            Plunger::Stuck { .. } => (true, true, true, false),
+            Plunger::Crossing { .. } => (true, true, true, true),
+        };
+        if joints != wanted {
+            return Err(format!(
+                "seat {seat}'s plunger is {:?} with its body, weld, line and other end there \
+                 {joints:?}",
+                member.plunger
+            ));
+        }
+        if let Some(body) = body
+            && body.upright != (member.limp == 0)
+        {
+            return Err(format!(
+                "seat {seat} is limp for {} frames and upright is {}",
+                member.limp, body.upright
+            ));
+        }
+        if !member.here && (member.limp > 0 || member.tied) {
+            return Err(format!("seat {seat} is off the deck and limp or tied"));
+        }
+        if !(-PI..=PI).contains(&member.heading) {
+            return Err(format!(
+                "seat {seat}'s heading is {}, outside -pi to pi",
+                member.heading
+            ));
+        }
+        if !(-self.tuning.tilt_up..=self.tuning.tilt_down).contains(&member.tilt) {
+            return Err(format!("seat {seat}'s view's tilt is {}", member.tilt));
+        }
+        Ok(())
     }
 }

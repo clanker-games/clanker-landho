@@ -12,8 +12,10 @@ engine.workspace = true
 serde.workspace = true
 physics = { workspace = true, features = ["3d"] }
 
-# Not limited.
+# Not limited. `net` is for `tests/rollback.rs`, clients of a rollback match
+# over the engine's link in memory.
 [dev-dependencies]
+net.workspace = true
 
 [lints]
 workspace = true
@@ -32,6 +34,7 @@ sim = { path = "../clanker-engine/crates/sim" }
 play = { path = "../clanker-engine/crates/play" }
 ship = { path = "../clanker-engine/crates/ship" }
 physics = { path = "../clanker-engine/crates/physics" }
+net = { path = "../clanker-engine/crates/net" }
 landho = { path = "." }
 serde = { version = "=1.0.230", features = ["derive"] }
 

@@ -31,7 +31,7 @@ fn lying_limp_the_limbs_flop_and_the_state_never_reads_them() {
             ..Input::NONE
         };
         world.step(&input, &mut events);
-        if world.limp == 0 {
+        if world.crew[0].limp == 0 {
             continue;
         }
         limp_frames += 1;
@@ -39,22 +39,22 @@ fn lying_limp_the_limbs_flop_and_the_state_never_reads_them() {
         // How far the arm has swung from where it hangs standing, seen from
         // the vest.
         let hangs = PARTS[2].at;
-        world.ragdoll.show(&mut swung, |ragdoll, swung: &mut f32| {
-            assert_eq!(ragdoll.laid_for, world.limp_at);
+        world.crew[0].ragdoll.show(&mut swung, |ragdoll, swung: &mut f32| {
+            assert_eq!(ragdoll.laid_for, world.crew[0].limp_at);
             if let Some(at) = ragdoll.seen_from_torso(ARMS[0]) {
                 *swung = swung.max((at - hangs).length());
             }
         });
     }
-    assert!(events.contains(&Event::Limp) && limp_frames > 30, "{events:?}");
+    assert!(events.contains(&Event::Limp { seat: 0 }) && limp_frames > 30, "{events:?}");
     assert!(drawn, "a part of the figure was not drawn while limp");
     assert!(swung > 3.0, "the arm swung only {swung} units");
 
     // A state restored, from a save or a snapshot, starts with no decoration,
     // and draws the figure as the capsule lies until its next step lays one.
     let mut restored = world.clone();
-    restored.ragdoll = Decor::new();
-    restored.limp = restored.limp.max(1);
-    assert!(restored.ragdoll.stepped().is_none());
+    restored.crew[0].ragdoll = Decor::new();
+    restored.crew[0].limp = restored.crew[0].limp.max(1);
+    assert!(restored.crew[0].ragdoll.stepped().is_none());
     assert_eq!(figure(&restored), (2, 2, 2));
 }

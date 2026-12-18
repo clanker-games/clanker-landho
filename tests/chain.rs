@@ -27,7 +27,7 @@ fn run(
         if let Err(problem) = world.check_invariants() {
             panic!("frame {}: {problem}", world.frame);
         }
-        if events[before..].contains(&Event::Stood) {
+        if events[before..].contains(&Event::Stood { seat: 0 }) {
             stood_at = Some(world.frame);
         }
         look(&world, stood_at);
@@ -52,7 +52,7 @@ fn stretch(world: &World, stood_at: Option<u32>) -> f32 {
 fn a_tie_lays_the_chain_which_hangs_lies_on_the_deck_and_holds_together() {
     let (mut most, mut lowest, mut joints) = (0.0f32, f32::MAX, 0);
     let (world, events) = run(800, 430, None, |world, stood_at| {
-        if !world.tied {
+        if !world.crew[0].tied {
             return;
         }
         most = most.max(stretch(world, stood_at));
@@ -81,7 +81,7 @@ fn dragged_off_the_bow_the_chain_still_holds_together() {
     let mut events = Vec::new();
     for _ in 0..800 {
         let input = Input {
-            a: !world.done.tied && world.can_tie(),
+            a: !world.done.tied && world.can_tie(0),
             ..Input::NONE
         };
         let before = events.len();
@@ -89,11 +89,11 @@ fn dragged_off_the_bow_the_chain_still_holds_together() {
         if let Err(problem) = world.check_invariants() {
             panic!("frame {}: {problem}", world.frame);
         }
-        if events[before..].contains(&Event::Stood) {
+        if events[before..].contains(&Event::Stood { seat: 0 }) {
             stood_at = Some(world.frame);
         }
-        tied |= world.tied;
-        if world.tied {
+        tied |= world.crew[0].tied;
+        if world.crew[0].tied {
             most = most.max(stretch(&world, stood_at));
         }
     }
@@ -102,9 +102,9 @@ fn dragged_off_the_bow_the_chain_still_holds_together() {
     // link's own length.
     assert!(tied, "{events:?}");
     assert!(
-        most < world.link_length(),
+        most < world.link_length(0),
         "a joint of the chain parted {most} units, a link being {}",
-        world.link_length()
+        world.link_length(0)
     );
 }
 
@@ -113,17 +113,17 @@ fn letting_go_leaves_the_chain_trailing_from_the_plane_until_the_round_ends() {
     let mut trailing = false;
     let (world, events) = run(1100, 430, Some(440), |world, _| {
         if world.frame == 450 {
-            trailing = !world.tied
-                && world.chain
+            trailing = !world.crew[0].tied
+                && world.crew[0].chain
                 && world.physics.joint(LINE).is_none()
                 && world.physics.joint(LINK_JOINT_IDS.start).is_none()
                 && world.physics.joint(LINK_JOINT_IDS.end - 1).is_some();
         }
     });
-    assert!(events.contains(&Event::Cut), "{events:?}");
+    assert!(events.contains(&Event::Cut { seat: 0 }), "{events:?}");
     assert!(trailing, "the chain does not trail from the plane");
     assert!(events.contains(&Event::Lost), "{events:?}");
-    assert!(!world.chain && world.physics.bodies().all(|body| !LINK_IDS.contains(&body.id)));
+    assert!(!world.crew[0].chain && world.physics.bodies().all(|body| !LINK_IDS.contains(&body.id)));
 }
 
 /// A world with a chain of loose links, all far off but the first, which is
@@ -138,7 +138,7 @@ fn thrown_link(speed: f32) -> Vec<Event> {
     let legs = START + vec3(20.0, 0.0, -6.0);
     world.physics.place(LINK_IDS.start, legs, Turn3::NONE);
     world.physics.set_velocity(LINK_IDS.start, vec3(-speed, 0.0, 0.0));
-    world.chain = true;
+    world.crew[0].chain = true;
     let mut events = Vec::new();
     for _ in 0..20 {
         world.step(&Input::NONE, &mut events);
@@ -153,7 +153,7 @@ fn thrown_link(speed: f32) -> Vec<Event> {
 fn a_link_whipped_into_a_standing_player_trips_them_and_a_slow_one_does_not() {
     let tuning = Tuning::default();
     let fast = thrown_link(tuning.trip_speed * 2.0);
-    assert!(fast.contains(&Event::Tripped), "{fast:?}");
+    assert!(fast.contains(&Event::Tripped { seat: 0 }), "{fast:?}");
     let slow = thrown_link(tuning.trip_speed * 0.4);
-    assert!(!slow.contains(&Event::Tripped), "{slow:?}");
+    assert!(!slow.contains(&Event::Tripped { seat: 0 }), "{slow:?}");
 }
