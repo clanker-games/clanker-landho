@@ -11,6 +11,11 @@ v0.3, dated today, and commits nothing. -->
 
 ## Gameplay
 
+- A run no longer starts by itself: walk to the red button by the island and press {a} when the crew is ready. When a run is over, the deck waits at the button again.
+- Fall in the sea and you are no longer back on deck at once: you float while a rescue helicopter flies in, winches you up, swings you over the deck on its line and sets you down where you started.
+- The crew walk on their legs: they stride, swing their arms, lean the way they go and hop between steps, and their legs whirr when a line drags them along.
+- The plane's wings are solid: stand beside its path and a wing knocks you flat, and a plunger shot into a wing sticks to the plane.
+
 ## Interface
 
 ## Fixes

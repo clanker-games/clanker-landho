@@ -8,7 +8,7 @@ use landho::{Event, LIVES, Phase, Tuning, World};
 /// as it is. Every step is checked. It returns the world at the end and each
 /// event with its frame.
 fn fly(frames: u32, mut pilot: impl FnMut(&World) -> Input) -> (World, Vec<(u32, Event)>) {
-    let mut world = World::new(1, Tuning::default());
+    let mut world = World::new(1, Tuning::at_once());
     let mut events = Vec::new();
     for _ in 0..frames {
         let input = pilot(&world);
@@ -104,7 +104,7 @@ fn the_rope_reads_the_pull_and_letting_go_unties_it() {
 
 #[test]
 fn a_limp_player_stands_again_after_a_while() {
-    let tuning = Tuning::default();
+    let tuning = Tuning::at_once();
     let (_, events) = fly(1200, tie_when_in_reach(Input::NONE));
     let limp = first(&events, |event| matches!(event, Event::Limp { seat: 0 })).map(|(frame, _)| *frame);
     let stood = first(&events, |event| matches!(event, Event::Stood { seat: 0 })).map(|(frame, _)| *frame);
@@ -116,7 +116,7 @@ fn a_limp_player_stands_again_after_a_while() {
 
 #[test]
 fn the_round_goes_prep_approach_catch_results_and_on_to_the_next() {
-    let tuning = Tuning::default();
+    let tuning = Tuning::at_once();
     let (world, events) = fly(1800, tie_when_in_reach(Input::NONE));
     let incoming: Vec<u32> = (events.iter())
         .filter_map(|(frame, event)| matches!(event, Event::Incoming { .. }).then_some(*frame))
@@ -146,7 +146,7 @@ fn three_lost_planes_end_the_run_and_the_next_starts_with_nothing() {
 #[test]
 fn the_mouse_turns_and_tilts_the_view_and_the_arrows_walk_the_way_it_faces() {
     let script = Script::parse_inline("~0,30:5 ~1047,0:1 up:30").expect("a valid script");
-    let run = Run::<World>::new(1, Tuning::default(), script);
+    let run = Run::<World>::new(1, Tuning::at_once(), script);
     let mut runner = run.runner();
     runner.run_to(run.end());
     let world = runner.into_state();
@@ -164,7 +164,7 @@ fn the_mouse_turns_and_tilts_the_view_and_the_arrows_walk_the_way_it_faces() {
 
 #[test]
 fn a_plane_that_hits_a_standing_player_knocks_them_flat() {
-    let mut world = World::new(1, Tuning::default());
+    let mut world = World::new(1, Tuning::at_once());
     let start = landho::START;
     world
         .physics
@@ -181,6 +181,40 @@ fn a_plane_that_hits_a_standing_player_knocks_them_flat() {
 }
 
 #[test]
+fn a_wing_knocks_flat_a_player_who_stands_clear_of_the_planes_body() {
+    // Beside the plane's path, past its box but under its lower wing: the box
+    // passes them by, and the wing does not.
+    let mut world = World::new(1, Tuning::at_once());
+    let start = landho::START;
+    let beside = landho::PLANE_SIZE.y / 2.0 + landho::PLAYER_RADIUS + 9.0;
+    world
+        .physics
+        .place(landho::PLAYER, vec3(start.x, beside, start.z), Turn3::NONE);
+    let mut events = Vec::new();
+    let mut knocked_beside = None;
+    for _ in 0..600 {
+        let mut step = Vec::new();
+        world.step(&Input::NONE, &mut step);
+        if let Err(problem) = world.check_invariants() {
+            panic!("frame {}: {problem}", world.frame);
+        }
+        if step.contains(&Event::Knocked { seat: 0 }) {
+            let (Some(plane), player) = (world.plane(), world.player(0)) else {
+                panic!("frame {}: no plane", world.frame);
+            };
+            knocked_beside = Some((player.pos - plane.pos).y.abs());
+        }
+        events.extend(step);
+    }
+    let Some(gap) = knocked_beside else {
+        panic!("never knocked: {events:?}");
+    };
+    // Knocked from further off the plane's middle line than its box reaches.
+    let reach = landho::PLANE_SIZE.y / 2.0 + landho::PLAYER_RADIUS;
+    assert!(gap > reach, "knocked {gap} from the middle line, in the box's reach of {reach}");
+}
+
+#[test]
 fn the_tie_window_is_long_enough_to_find_and_the_hint_comes_first() {
     // A player who stands where they start: the frames the hook is in reach,
     // and the frames before that the hint says to get to it.
@@ -194,7 +228,7 @@ fn the_tie_window_is_long_enough_to_find_and_the_hint_comes_first() {
         }
         Input::NONE
     });
-    let tuning = Tuning::default();
+    let tuning = Tuning::at_once();
     assert!(
         in_reach as f32 * DT >= 0.75,
         "the hook is in reach for {in_reach} frames"

@@ -4,7 +4,7 @@
 //! player it whips into.
 
 use engine::prelude::*;
-use landho::{Event, LINK_IDS, LINK_JOINT_IDS, LINKS, LINE, PLAYER, START, Tuning, World};
+use landho::{Event, LINE, LINK_IDS, LINK_JOINT_IDS, LINKS, PLAYER, START, Tuning, WING_WELD, World};
 use physics::prelude::*;
 
 /// A run that ties on at `tie` and presses `a` again at `cut`, if any, with
@@ -15,7 +15,7 @@ fn run(
     cut: Option<u32>,
     mut look: impl FnMut(&World, Option<u32>),
 ) -> (World, Vec<Event>) {
-    let mut world = World::new(1, Tuning::default());
+    let mut world = World::new(1, Tuning::at_once());
     let (mut events, mut stood_at) = (Vec::new(), None);
     for frame in 0..frames {
         let input = Input {
@@ -56,7 +56,9 @@ fn a_tie_lays_the_chain_which_hangs_lies_on_the_deck_and_holds_together() {
             return;
         }
         most = most.max(stretch(world, stood_at));
-        joints = joints.max(world.physics.joints().len());
+        // The plane's own weld, its box to its wings, is no line's.
+        let lines = world.physics.joints().filter(|joint| joint.id != WING_WELD);
+        joints = joints.max(lines.count());
         for link in world.physics.bodies().filter(|body| LINK_IDS.contains(&body.id)) {
             lowest = lowest.min(link.pos.z);
         }
@@ -74,7 +76,7 @@ fn a_tie_lays_the_chain_which_hangs_lies_on_the_deck_and_holds_together() {
 fn dragged_off_the_bow_the_chain_still_holds_together() {
     // Tied far up the deck, the plane drags the player off the bow, the
     // heaviest load the chain sees.
-    let mut world = World::new(1, Tuning::default());
+    let mut world = World::new(1, Tuning::at_once());
     let ahead = START + vec3(380.0, 0.0, 0.0);
     world.physics.place(PLAYER, ahead, Turn3::NONE);
     let (mut most, mut tied, mut stood_at) = (0.0f32, false, None);
@@ -129,7 +131,7 @@ fn letting_go_leaves_the_chain_trailing_from_the_plane_until_the_round_ends() {
 /// A world with a chain of loose links, all far off but the first, which is
 /// thrown at the standing player's legs at `speed`.
 fn thrown_link(speed: f32) -> Vec<Event> {
-    let mut world = World::new(1, Tuning::default());
+    let mut world = World::new(1, Tuning::at_once());
     let size = vec3(5.0, 2.0, 2.0);
     for (index, id) in LINK_IDS.enumerate() {
         let far = vec3(100.0 + index as f32 * 10.0, -100.0, 1.0);
@@ -151,7 +153,7 @@ fn thrown_link(speed: f32) -> Vec<Event> {
 
 #[test]
 fn a_link_whipped_into_a_standing_player_trips_them_and_a_slow_one_does_not() {
-    let tuning = Tuning::default();
+    let tuning = Tuning::at_once();
     let fast = thrown_link(tuning.trip_speed * 2.0);
     assert!(fast.contains(&Event::Tripped { seat: 0 }), "{fast:?}");
     let slow = thrown_link(tuning.trip_speed * 0.4);

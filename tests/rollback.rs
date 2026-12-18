@@ -63,7 +63,7 @@ impl Client {
         }
         Client {
             seat,
-            link: RollbackLink::new(rollback, relay, World::new(1, Tuning::default())),
+            link: RollbackLink::new(rollback, relay, World::new(1, Tuning::at_once())),
             settled: Vec::new(),
             stalls: 0,
             again: 0,
@@ -105,7 +105,7 @@ fn sim(settled: &[Vec<Input>]) -> World {
     for inputs in settled {
         script.add(inputs, 1);
     }
-    let run = Run::<World>::new(1, Tuning::default(), script);
+    let run = Run::<World>::new(1, Tuning::at_once(), script);
     let mut runner = run.runner();
     runner.run_to(run.end());
     runner.state().clone()

@@ -57,7 +57,7 @@ fn solids_drawn(world: &World) -> BTreeSet<&'static str> {
 fn hangar() -> World {
     let tuning = Tuning {
         start: "hangar".to_string(),
-        ..Tuning::default()
+        ..Tuning::at_once()
     };
     World::new(1, tuning)
 }
@@ -140,6 +140,30 @@ fn each_plane_sits_in_its_box_with_its_hook_and_its_propeller() {
 }
 
 #[test]
+fn each_planes_wings_are_a_body_inside_the_plane_from_tip_to_tip() {
+    let assets = assets();
+    for plane in PLANES {
+        let (low, high) = assets.mesh(plane.name).expect(plane.name).bounds();
+        let points = plane.wing_points();
+        for point in &points {
+            let at = [point.x, point.y, point.z];
+            for axis in 0..3 {
+                assert!(
+                    at[axis] >= low[axis] - 0.01 && at[axis] <= high[axis] + 0.01,
+                    "{}: {point:?} is outside {low:?} to {high:?}",
+                    plane.name
+                );
+            }
+        }
+        // They reach each tip, and stand clear of the deck the box rests on.
+        let span = points.iter().map(|point| point.y.abs()).fold(0.0, f32::max);
+        assert!((span - high[1]).abs() < 1.0, "{}: wings reach {span}, the plane {}", plane.name, high[1]);
+        let lowest = points.iter().map(|point| point.z).fold(f32::MAX, f32::min);
+        assert!(lowest > -plane.size.z / 2.0 + 2.0, "{}: wings at {lowest}", plane.name);
+    }
+}
+
+#[test]
 fn facing_turns_a_solid_the_way_asked() {
     let ahead = vec3(1.0, 0.0, 0.0);
     for toward in [
@@ -160,7 +184,7 @@ fn facing_turns_a_solid_the_way_asked() {
 #[test]
 fn a_round_draws_the_biplane_the_island_and_the_plunger_as_solids() {
     let script = Script::parse_for::<World>("wait:5 ~0,100 fire wait:150").expect("a valid script");
-    let run = Run::<World>::new(1, Tuning::default(), script);
+    let run = Run::<World>::new(1, Tuning::at_once(), script);
     let mut runner = run.runner();
     runner.run_to(run.end());
     let world = runner.into_state();
@@ -194,7 +218,7 @@ fn the_propeller_turns_while_the_plane_flies_and_stops_when_it_is_caught() {
         let plane = world.plane().expect("the plane is there").turn;
         (plane.inverse() * turn).apply(vec3(0.0, 0.0, 1.0))
     };
-    let mut world = World::new(1, Tuning::default());
+    let mut world = World::new(1, Tuning::at_once());
     let mut events = Vec::new();
     let approach = world.tuning.prep_frames + 30;
     for _ in 0..approach {
@@ -279,7 +303,7 @@ fn what_turns_is_where_its_carrier_has_it() {
 fn a_start_the_game_does_not_know_is_refused() {
     let tuning = Tuning {
         start: "hanger".to_string(),
-        ..Tuning::default()
+        ..Tuning::at_once()
     };
     let _ = World::new(1, tuning);
 }
@@ -308,7 +332,7 @@ fn draw_times(mut world: World, frames: u32, tie_at: u32) -> (f64, f64) {
 #[ignore = "a measure, run in release: cargo test --release --test models -- --nocapture --ignored"]
 fn what_a_frame_costs_to_draw() {
     // A tie and a drag, the plane rolling past the camera on the way.
-    let (median, most) = draw_times(World::new(1, Tuning::default()), 831, 430);
+    let (median, most) = draw_times(World::new(1, Tuning::at_once()), 831, 430);
     println!("a catch: median {median:.2} ms, most {most:.2} ms");
     let (median, most) = draw_times(hangar(), 240, u32::MAX);
     println!("the hangar: median {median:.2} ms, most {most:.2} ms");

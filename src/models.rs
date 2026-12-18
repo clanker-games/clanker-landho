@@ -15,7 +15,8 @@ const ASIDE: Vec3 = vec3(0.0, 1.0, 0.0);
 
 /// A plane: its solid, which faces +x with its origin at the middle of the
 /// box its body is, the solid that casts its shadow, the box, where its
-/// landing hook is from that middle, and its propeller's solid and place.
+/// landing hook is from that middle, its propeller's solid and place, and its
+/// wings, which are a body of their own welded to the box.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PlaneModel {
     pub name: &'static str,
@@ -24,6 +25,48 @@ pub struct PlaneModel {
     pub hook: Vec3,
     pub prop: &'static str,
     pub nose: Vec3,
+    pub wings: &'static [WingRing],
+}
+
+/// A cut across a wing as `examples/models` lofts it: `y` along the span,
+/// its leading edge at `lead`, `chord` long toward the tail, its middle at
+/// height `z` and `thick` at its thickest.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WingRing {
+    pub y: f32,
+    pub lead: f32,
+    pub chord: f32,
+    pub z: f32,
+    pub thick: f32,
+}
+
+const fn ring(y: f32, lead: f32, chord: f32, z: f32, thick: f32) -> WingRing {
+    WingRing {
+        y,
+        lead,
+        chord,
+        z,
+        thick,
+    }
+}
+
+impl PlaneModel {
+    /// The corners of the box round each of its wings' cuts, from the middle
+    /// of the plane's box: the points whose convex hull is the body of its
+    /// wings, which reaches from tip to tip and, on a biplane, fills the bay
+    /// between the two wings.
+    pub fn wing_points(&self) -> Vec<Vec3> {
+        let mut points = Vec::new();
+        for ring in self.wings {
+            let half = ring.thick / 2.0;
+            for x in [ring.lead, ring.lead - ring.chord] {
+                for z in [ring.z - half, ring.z + half] {
+                    points.push(vec3(x, ring.y, z));
+                }
+            }
+        }
+        points
+    }
 }
 
 /// Round 1's plane, the one the game flies now.
@@ -34,6 +77,15 @@ pub const BIPLANE: PlaneModel = PlaneModel {
     hook: vec3(-46.0, 0.0, -8.0),
     prop: "prop2",
     nose: vec3(46.0, 0.0, 2.0),
+    wings: &[
+        // The lower wing's tips and root, a little raised at the tips.
+        ring(-36.0, 22.0, 15.0, -2.5, 2.6),
+        ring(0.0, 24.0, 18.0, -4.5, 2.6),
+        ring(36.0, 22.0, 15.0, -2.5, 2.6),
+        // The upper wing's tips, level and ahead.
+        ring(-40.0, 28.0, 19.0, 17.5, 2.6),
+        ring(40.0, 28.0, 19.0, 17.5, 2.6),
+    ],
 };
 
 /// Round 2's and round 3's, which no round flies yet.
@@ -44,6 +96,11 @@ pub const TRAINER: PlaneModel = PlaneModel {
     hook: vec3(-54.0, 0.0, -9.0),
     prop: "prop2",
     nose: vec3(53.0, 0.0, 1.5),
+    wings: &[
+        ring(-48.0, 17.0, 14.0, -1.5, 3.2),
+        ring(0.0, 23.0, 25.0, -7.0, 3.2),
+        ring(48.0, 17.0, 14.0, -1.5, 3.2),
+    ],
 };
 pub const FIGHTER: PlaneModel = PlaneModel {
     name: "fighter",
@@ -52,6 +109,11 @@ pub const FIGHTER: PlaneModel = PlaneModel {
     hook: vec3(-61.0, 0.0, -10.0),
     prop: "prop3",
     nose: vec3(60.0, 0.0, 1.0),
+    wings: &[
+        ring(-56.0, 20.0, 12.0, 0.0, 3.2),
+        ring(0.0, 31.0, 32.0, -7.0, 3.2),
+        ring(56.0, 20.0, 12.0, 0.0, 3.2),
+    ],
 };
 pub const PLANES: [PlaneModel; 3] = [BIPLANE, TRAINER, FIGHTER];
 

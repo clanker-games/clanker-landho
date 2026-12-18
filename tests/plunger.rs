@@ -7,7 +7,8 @@
 
 use engine::prelude::*;
 use landho::{
-    BAR, DECK, Event, FIRE, PLANE, PLAYER, PLUNGER, Plunger, TAIL, TIE, TIE_IDS, Tuning, World,
+    BAR, DECK, Event, FIRE, PLANE, PLAYER, PLUNGER, Plunger, TAIL, TIE, TIE_IDS, Tuning, WINGS,
+    World,
 };
 
 /// A world stepped by `pilot` for `frames` steps, every step checked, with
@@ -52,7 +53,7 @@ fn the_guns_clicks_are_actions_on_the_mouse_and_a_pads_triggers() {
 
 /// A world a few steps in, the view tilted `tilt` down from level.
 fn looking(tilt: f32) -> World {
-    let mut world = World::new(1, Tuning::default());
+    let mut world = World::new(1, Tuning::at_once());
     fly(&mut world, 5, |_| Input::NONE);
     world.crew[0].tilt = tilt;
     world
@@ -99,7 +100,7 @@ fn a_click_sticks_the_plunger_where_the_reticle_looks_with_a_line_back() {
 
 #[test]
 fn holding_the_click_reels_the_player_in_and_b_drops_the_plunger() {
-    let tuning = Tuning::default();
+    let tuning = Tuning::at_once();
     let mut world = looking(0.4);
     fly(&mut world, 30, |world| {
         if world.frame == 6 { click() } else { Input::NONE }
@@ -135,7 +136,12 @@ fn a_shot_at_the_sky_comes_back_to_the_gun() {
 
 /// Turns the view onto the plane's middle, from where the camera stands.
 fn aim_at_plane(world: &mut World) {
-    let Some(plane) = world.plane().map(|plane| plane.pos) else {
+    aim_at(world, Vec3::ZERO);
+}
+
+/// Seat 0 looks at `at` on the plane, from the middle of its box.
+fn aim_at(world: &mut World, at: Vec3) {
+    let Some(plane) = world.plane().map(|plane| plane.pos + plane.turn.apply(at)) else {
         return;
     };
     for _ in 0..3 {
@@ -172,7 +178,7 @@ fn a_right_click_at_the_sky_comes_back_and_leaves_the_plunger_stuck() {
 
 #[test]
 fn a_right_click_on_the_plane_ties_the_deck_to_it_and_frees_the_player() {
-    let tuning = Tuning::default();
+    let tuning = Tuning::at_once();
     let mut world = stuck_in_the_deck();
     let tie_at = tuning.prep_frames + tuning.approach_frames() + 60;
     let mut tied_at = None;
@@ -195,7 +201,7 @@ fn a_right_click_on_the_plane_ties_the_deck_to_it_and_frees_the_player() {
 
 #[test]
 fn a_tie_across_holds_the_plane_on_a_line_to_the_deck_while_the_player_walks_off() {
-    let tuning = Tuning::default();
+    let tuning = Tuning::at_once();
     let mut world = stuck_in_the_deck();
     let tie_at = tuning.prep_frames + tuning.approach_frames() + 60;
     let frames = tie_at + 40 - world.frame;
@@ -220,8 +226,8 @@ fn a_tie_across_holds_the_plane_on_a_line_to_the_deck_while_the_player_walks_off
 
 #[test]
 fn a_plunger_on_the_plane_sticks_to_it_and_drags_the_plane_to_a_stop() {
-    let tuning = Tuning::default();
-    let mut world = World::new(1, Tuning::default());
+    let tuning = Tuning::at_once();
+    let mut world = World::new(1, Tuning::at_once());
     let shoot_at = tuning.prep_frames + tuning.approach_frames() + 100;
     let events = fly(&mut world, 900, |world| {
         if world.frame + 1 == shoot_at {
@@ -236,11 +242,32 @@ fn a_plunger_on_the_plane_sticks_to_it_and_drags_the_plane_to_a_stop() {
 }
 
 #[test]
+fn a_plunger_shot_into_a_wing_sticks_to_the_plane_and_drags_it_to_a_stop() {
+    // The lower wing, out past the box's side, toward the player.
+    let tuning = Tuning::at_once();
+    let mut world = World::new(1, Tuning::at_once());
+    let shoot_at = tuning.prep_frames + tuning.approach_frames() + 100;
+    let mut aimed = None;
+    let events = fly(&mut world, 900, |world| {
+        if world.frame + 1 == shoot_at {
+            aim_at(world, vec3(14.0, 28.0, -3.0));
+            aimed = world.aim(0).map(|hit| hit.body);
+        }
+        if world.frame + 1 == shoot_at + 1 { click() } else { Input::NONE }
+    });
+    assert_eq!(aimed, Some(WINGS), "the reticle looks at the wing");
+    assert_eq!(World::name_of(WINGS), World::name_of(PLANE));
+    assert!(events.contains(&Event::Stuck { seat: 0, to: PLANE }), "{events:?}");
+    let caught = events.iter().any(|event| matches!(event, Event::Caught { .. }));
+    assert!(caught, "{events:?}");
+}
+
+#[test]
 fn a_plunger_stuck_to_the_plane_as_it_comes_in_holds_on_through_its_touchdown() {
-    let tuning = Tuning::default();
+    let tuning = Tuning::at_once();
     let touchdown = tuning.prep_frames + tuning.approach_frames();
     let shoot_at = touchdown - 40;
-    let mut world = World::new(1, Tuning::default());
+    let mut world = World::new(1, Tuning::at_once());
     let events = fly(&mut world, touchdown + 30, |world| {
         if world.frame + 1 == shoot_at {
             aim_at_plane(world);

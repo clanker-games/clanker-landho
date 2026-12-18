@@ -61,7 +61,7 @@ fn bodies_of(world: &World, seat: usize) -> usize {
 
 #[test]
 fn alone_the_other_seats_have_no_one_on_the_deck() {
-    let mut world = World::new(1, Tuning::default());
+    let mut world = World::new(1, Tuning::at_once());
     fly(&mut world, 30, |_| seats(1));
     assert_eq!(world.crew_size(), 1);
     assert!(world.here(0));
@@ -72,7 +72,7 @@ fn alone_the_other_seats_have_no_one_on_the_deck() {
 
 #[test]
 fn two_players_come_on_in_prep_and_the_plane_is_as_heavy_as_both() {
-    let tuning = Tuning::default();
+    let tuning = Tuning::at_once();
     let touchdown = tuning.prep_frames + tuning.approach_frames() + 1;
     let mut pair = World::new(1, tuning.clone());
     let events = fly(&mut pair, touchdown, |_| seats(2));
@@ -90,7 +90,7 @@ fn two_players_come_on_in_prep_and_the_plane_is_as_heavy_as_both() {
 
 #[test]
 fn a_player_who_joins_during_a_catch_watches_until_the_next_round() {
-    let tuning = Tuning::default();
+    let tuning = Tuning::at_once();
     let comes = tuning.prep_frames + tuning.approach_frames() + 10;
     let mut world = World::new(1, tuning);
     let mut events = fly(&mut world, comes + 20, |world| {
@@ -119,7 +119,7 @@ fn a_player_who_joins_during_a_catch_watches_until_the_next_round() {
 
 #[test]
 fn a_player_who_leaves_takes_their_body_and_their_plunger_with_them() {
-    let mut world = World::new(1, Tuning::default());
+    let mut world = World::new(1, Tuning::at_once());
     fly(&mut world, 5, |_| seats(2));
     world.crew[1].tilt = 0.4;
     let events = fly(&mut world, 30, |world| {
@@ -138,7 +138,7 @@ fn a_player_who_leaves_takes_their_body_and_their_plunger_with_them() {
 
 #[test]
 fn a_teammate_shot_and_tied_across_to_the_plane_is_braking_equipment() {
-    let tuning = Tuning::default();
+    let tuning = Tuning::at_once();
     let mut world = World::new(1, tuning.clone());
     fly(&mut world, 5, |_| seats(2));
     // Seat 1 shoots seat 0, across the deck from it.
@@ -184,7 +184,7 @@ fn a_teammate_shot_and_tied_across_to_the_plane_is_braking_equipment() {
 
 #[test]
 fn each_seat_sees_the_deck_from_behind_its_own_shoulder() {
-    let mut world = World::new(1, Tuning::default());
+    let mut world = World::new(1, Tuning::at_once());
     fly(&mut world, 5, |_| seats(2));
     assert!((world.eye(0) - world.eye(1)).length() > 50.0);
     let picture = |seat: u32| {
@@ -208,7 +208,7 @@ fn a_script_of_two_tracks_walks_each_player_and_runs_the_same_twice() {
     let script = "wait:5 | right:40 | away:40 | away:40 | away:40 | away:40";
     let run = || {
         let script = Script::parse_for::<World>(script).expect("a valid script");
-        let run = Run::<World>::new(1, Tuning::default(), script);
+        let run = Run::<World>::new(1, Tuning::at_once(), script);
         let mut runner = run.runner();
         runner.run_to(run.end());
         runner.into_state()

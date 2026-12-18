@@ -20,7 +20,7 @@ fn the_assets_folder_is_the_asset_list_and_it_loads() {
 
 fn run(script: &str) -> World {
     let script = Script::parse_inline(script).expect("a valid inline script");
-    let run = Run::<World>::new(1, Tuning::default(), script);
+    let run = Run::<World>::new(1, Tuning::at_once(), script);
     let mut runner = run.runner();
     runner.run_to(run.end());
     runner.into_state()
@@ -28,7 +28,7 @@ fn run(script: &str) -> World {
 
 #[test]
 fn the_player_starts_facing_the_stern_and_sees_the_plane_come_in() {
-    let tuning = Tuning::default();
+    let tuning = Tuning::at_once();
     let world = run(&format!("wait:{}", tuning.prep_frames + 60));
     assert_eq!(world.phase, Phase::Approach);
     let seen = seen(&world);
@@ -46,7 +46,7 @@ fn the_player_starts_facing_the_stern_and_sees_the_plane_come_in() {
 
 #[test]
 fn the_banner_calls_the_plane_and_the_hint_bar_says_what_a_does() {
-    let tuning = Tuning::default();
+    let tuning = Tuning::at_once();
     let world = run(&format!("wait:{}", tuning.prep_frames + 10));
     assert_eq!(
         world.banner(0).as_deref(),

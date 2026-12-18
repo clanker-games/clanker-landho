@@ -243,9 +243,47 @@ Built on 2026-12-17 on the owner's "can you do a pass on the assets? a couple of
 
 What is not right yet, each the owner's to say:
 
-- **The wings hit nothing.** The plane's body is still the one box, 24 wide, and the biplane's wings reach 40 each way of its middle, so a player walks through a wing, and a wing sweeps through a player who stands beside the plane's path. Wings that knock the crew over would be a second body welded to the plane or a shape of several boxes, and would change how a catch goes: a player at the start spot stands 44 from the middle line, 4 past the upper wing's tip.
+- ~~**The wings hit nothing.**~~ Answered by the owner on 2026-12-17, "make the wings solid so they knock players over": "The wings, as built" below.
 - **A wing passes through the camera.** The camera stands 16 to the side of a player's head and 34 above the deck, the upper wing is 29 above it, and for about half a second as the plane rolls past the first seat's start the wing fills the bottom of the picture.
 - **A line tied across ends in a plunger that lies along the line**, not one stuck square into what it holds: the game does not keep which way the surface faces.
 - **The mast, the funnel and the bridge stand on the island's box and are no bodies**: a plunger shot at them flies through.
 
 Checked: `cargo test`, with `tests/models.rs` new, and `cargo lint`; `cargo sim check` on a tie and a drag, 831 frames, and on the hangar with a plunger shot and tied across in it; `cargo sim fuzz` over 200 runs of a round and 40 of the hangar with no violation; and every solid looked at by the agent alone from above, the front and the side, and in frames of the hangar, a catch and a tie across. Not checked: `cargo ship check-wasm`, for want of clang on this machine. Not yet seen by the owner.
+
+## The walk, as built
+
+Built on 2026-12-17 on the owner's "can we add walking animation to the character?", against the engine at the commit `Cargo.toml` pins.
+
+- **The standing figure walks** as its capsule moves over the deck, whatever moves it: the legs stride about the hips, each arm swings against its side's leg, the whole of it leans about its soles the way it goes, and it hops as its legs pass. Going sideways the legs part and close and the arms lift a little, and never cross. Nothing bends: each part is still one box, turned.
+- **It is a decoration**, a `Gait` in an `engine::Decor` beside the ragdoll: where the legs are in their cycle and the pace, eased. The legs turn by the ground covered, a cycle each `stride`, 26 units, so a walk at 70 units a second is 2.7 cycles a second, a scurry, and a standing player a line drags has legs that whirr. The feet slide: legs of 5 units would need a cycle each 13 units to plant. The state never reads it, the camera does not hop, and a state restored starts it from still.
+- **The numbers** are `stride`, `leg_swing`, `arm_swing`, `walk_lean` and `walk_hop` in `tuning.toml`.
+- **Not built**: the ragdoll is still laid from the figure standing still, not from the stride it was in; and the pass on the figure itself, which the owner asked about and has not yet answered: a face, hands and the gun in them, longer legs, and a color a seat.
+
+Checked: `cargo test` and `cargo lint`, and contact sheets of a walk seen from the side and of a step to the side, looked at by the agent. Not yet played by the owner.
+
+## The wings, as built
+
+Built on 2026-12-17 on the owner's "make the wings solid so they knock players over". The engine is the same, at 56a0c10.
+
+- **The wings are a body of their own**, `WINGS`, welded to the plane's box by the joint `WING_WELD`, since a body in the engine is one shape. It is the convex hull of the corners of each wing's cuts as `examples/models` lofts them (`PlaneModel::wings` in `src/models.rs`): on the biplane, from tip to tip of both wings with the bay between them filled, its lowest at 6 above the deck. It comes in with the box on the approach, as a body the game moves, and is made anew with it at touchdown.
+- **They weigh a share of the plane**: `wing_density` in `tuning.toml`, 0.5 of the box's density, and the box takes the rest, so the plane weighs what it did. The plane's mass for its strain is the two together. A wing tip that scrapes the deck as the plane tips has a friction of 0.5.
+- **A wing knocks a player flat** as the box does, at `knock_speed` or faster. A player who stands 9 units clear of the box's side is knocked by the lower wing, where before nothing touched them; the start spot, 44 from the middle line, is still clear by about a unit.
+- **A plunger or a tie across that meets a wing holds the box**: the reticle names it PLANE, and the weld or the line is made to the box at the place it met, so a line on a wing pulls on the plane and costs strain as one on its body does.
+
+What it changed, in the runs tried with `start = "round"`: a tie across from the deck by the first seat's feet, the script of AGENTS.md, is caught with 9% damage, $914, where it was 19%, $808, and the plane's swing no longer knocks that player down. `cargo sim run --set start=round --input "wait:430 a wait:400"` loses the plane at frame 794 as it lost it at 792 before; the round's own tests, which tie when the hook is in reach, catch it as before.
+
+Checked: `cargo test`, with a wing's knock in `tests/round.rs`, a plunger in a wing in `tests/plunger.rs` and each plane's wings inside it in `tests/models.rs`, and `cargo lint`; and frames of a player walked under the lower wing and knocked, looked at by the agent. Not yet played by the owner.
+
+## The button and the rescue, as built
+
+Built on 2026-12-17 on the owner's "if you fall into the sea, add a helicopter that flys in and picks you up and puts you back on the boat. this will also require not auto teleporting someone back if they fall in. also, dont have a game auto start. put a button by the ship "tower"". The engine is the same, at the commit `Cargo.toml` pins.
+
+- **No run starts by itself.** `start = "deck"` in `tuning.toml`, the game as it ships, opens in a phase of its own, `Waiting`: the crew on the deck, no plane coming, the banner "PRESS THE BUTTON BY THE ISLAND". **The button** is a dark post with a red cap on a yellow square, `BUTTON`, a fixed body at (730, 90), on the deck's side of the island and clear of the plane's path, so a player bumps into it and a plunger sticks to it. A player on their feet within `button_reach`, 30 units, presses it with `a`, and the hint says so; the round's prep then counts down as it did from frame 0, and the cap is down while the run goes. A run that ends, its third plane lost, waits at the button again. A player joins in `Waiting` as in a prep. It is the run that waits, not each round: the rounds after the first come on by themselves as before, which is the owner's to change.
+- **`start = "round"`** is the run started at once, as it was: tests and scripts that time a round from frame 0 use it, `Tuning::at_once()` in a test and `--set start=round` with `cargo sim`.
+- **A player in the sea is no longer put back at once.** Below the deck's edge they let go of every line, go limp and stay limp, and the sea holds them up: a lift that grows with their depth under its top, damped, so they float half under, and a current that carries them out until they are `sea_clear`, 120 units, from the ship's side, so nothing is lowered onto the hull. The camera stays above the water.
+- **The helicopter** is each seat's own, drawn from the `heli` solid of "The models, as built", its rotors turning, and casting no shadow of its 296 triangles: a box inside its cabin casts one for it. What is a body is only its hook, a ball the game flies, `heli_id(seat)`, and the winch line is a rope from the hook to the player, `winch_id(seat)`, so the player swings under it as the physics has them and their ragdoll flops. It comes in from `heli_from`, 700 units out to sea from the side they fell off, at `heli_speed`, 260 units a second, to hover 100 over the sea above them; winches them in to 24 units at 60 a second; climbs to 200 above the deck, over the island; carries them to their seat's start; comes down to 100 over it; and pays out the line once their swing has settled under it, until it goes slack on the deck. It lets go, and they lie `rescue_lie`, 45 frames, and stand. It flies back the way it came and is gone; one who falls in again on its way out is fetched by it turning back.
+- **The air damps their swing** against the hook, and the winch lets them down only once they hang still under it: without that they swung on the line like a pendulum and were set down 85 units off their mark.
+- **What it takes**: walked off the starboard side at frame 146, the player was winched up at 307, set down at 591 and on their feet at 636, about eight seconds out of the game. A plunger or a line on them while they are fetched is let go, and the helicopter's hook takes neither, so nothing pulls the game's flown hook against the deck.
+- **Not built**: one helicopter for the crew that fetches each in turn; the supply helicopter of "A round", which this one is not yet; a rescue that costs the run anything.
+
+Checked: `cargo test`, with `tests/button.rs` and `tests/rescue.rs` new and every test that times a round on `Tuning::at_once()`, and `cargo lint`; `cargo sim fuzz` over 150 runs of 1,500 frames as the game ships, with no violation, 144 of them in the sea and 122 rescued within the run, and 22 that pressed the button by chance, and over 150 of 1,200 frames with `start = "round"`, with none; and a contact sheet of a fall, the wait in the sea, the winch, the carry and the set down, looked at by the agent. Not yet played by the owner.
