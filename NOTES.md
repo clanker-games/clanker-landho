@@ -11,6 +11,14 @@ v0.3, dated today, and commits nothing. -->
 
 ## Gameplay
 
+## Interface
+
+## Fixes
+
+# v0.2 · 2026-12-18
+
+## Gameplay
+
 - A run no longer starts by itself: walk to the red button by the island and press {a} when the crew is ready. When a run is over, the deck waits at the button again.
 - Fall in the sea and you are no longer back on deck at once: you float while a rescue helicopter flies in, winches you up, swings you over the deck on its line and sets you down where you started.
 - The crew have a new look: longer legs and boots, gloves, goggles and ear muffs, a helmet of a color for each of the six, and the plunger gun in hand, held out where they look.
@@ -32,8 +40,6 @@ v0.3, dated today, and commits nothing. -->
 ## Interface
 
 - The reticle names the shop, the crate and each thing bought, and a count of the grenades you carry is at the top right.
-
-## Fixes
 
 # v0.1 · 2026-12-18
 
