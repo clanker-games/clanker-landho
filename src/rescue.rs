@@ -23,10 +23,10 @@ use crate::{
 pub const HOOK_RADIUS: f32 = 1.0;
 
 /// How near its mark the helicopter must be to be there.
-const ARRIVED: f32 = 2.0;
+pub(crate) const ARRIVED: f32 = 2.0;
 /// How much shorter than its line the gap to the player must be for the line
 /// to have gone slack: the player is down on something.
-const SLACK: f32 = 3.0;
+pub(crate) const SLACK: f32 = 3.0;
 /// The helicopter slows over the last of its way, closing this share of the
 /// gap each second at most, so it settles on its mark and does not overshoot.
 const EASE: f32 = 6.0;
@@ -43,9 +43,9 @@ const SWIM_DRAG: f32 = 2.0;
 /// by this much each second; and the winch lets them down only once they hang
 /// within `SETTLED` units of under the hook, swinging slower than
 /// `SETTLED_SPEED` against it, so they come down on their mark.
-const SWING_DRAG: f32 = 2.5;
-const SETTLED: f32 = 6.0;
-const SETTLED_SPEED: f32 = 20.0;
+pub(crate) const SWING_DRAG: f32 = 2.5;
+pub(crate) const SETTLED: f32 = 6.0;
+pub(crate) const SETTLED_SPEED: f32 = 20.0;
 
 /// Where a rescue is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -105,7 +105,7 @@ pub fn off_the_ship(at: Vec3) -> (Vec3, f32) {
 
 /// From `from` toward `to` by one step at `speed` at most, slowing over the
 /// last of the way.
-fn toward(from: Vec3, to: Vec3, speed: f32) -> Vec3 {
+pub(crate) fn toward(from: Vec3, to: Vec3, speed: f32) -> Vec3 {
     let gap = to - from;
     let far = gap.length();
     let step = speed.min(far * EASE) * DT;
@@ -113,6 +113,30 @@ fn toward(from: Vec3, to: Vec3, speed: f32) -> Vec3 {
         return to;
     }
     from + gap * (step / far)
+}
+
+/// A helicopter whose hook is at `hook`, facing `heading`, its rotors as they
+/// have turned by step `frame`, tagged `heli` and `id`: a seat's own, or the
+/// one that brings the crew's supplies.
+///
+/// The helicopter's solid has 296 triangles, and a camera may look up at it
+/// close, so it casts no shadow: a box inside its cabin casts one for it (the
+/// rule the planes keep, in `models`).
+pub(crate) fn draw_heli_at(d: &mut DrawList, hook: Vec3, heading: f32, frame: u32, id: u32) {
+    let rotor = spin(frame, ROTOR_FRAMES);
+    let turn = Turn3::about_z(heading);
+    let origin = hook - SLING_AT;
+    d.block(origin + turn.apply(vec3(-8.0, 0.0, 19.0)), vec3(26.0, 16.0, 20.0), HULL)
+        .orient(turn)
+        .tag("heli", id);
+    d.solid("heli", origin).orient(turn).no_shadow().tag("heli", id);
+    d.solid("rotor", origin + turn.apply(ROTOR_AT))
+        .orient(turn * Turn3::about_z(rotor))
+        .tag("heli", id);
+    d.solid("tail_rotor", origin + turn.apply(TAIL_ROTOR_AT))
+        .orient(turn * Turn3::about(vec3(0.0, 1.0, 0.0), rotor))
+        .no_shadow()
+        .tag("heli", id);
 }
 
 impl World {
@@ -337,30 +361,12 @@ impl World {
     }
 
     /// Every seat's helicopter, its rotors turning, and its winch line.
-    ///
-    /// The helicopter's solid has 296 triangles, and the swimmer's camera
-    /// looks up at it close, so it casts no shadow: a box inside its cabin
-    /// casts one for it (the rule the planes keep, in `models`).
     pub(crate) fn draw_helis(&self, d: &mut DrawList) {
-        let rotor = spin(self.frame, ROTOR_FRAMES);
         for seat in self.seats() {
             let (Some(heli), Some(hook)) = (self.crew[seat].heli, self.heli_hook(seat)) else {
                 continue;
             };
-            let id = heli_id(seat);
-            let turn = Turn3::about_z(heli.heading);
-            let origin = hook - SLING_AT;
-            d.block(origin + turn.apply(vec3(-8.0, 0.0, 19.0)), vec3(26.0, 16.0, 20.0), HULL)
-                .orient(turn)
-                .tag("heli", id);
-            d.solid("heli", origin).orient(turn).no_shadow().tag("heli", id);
-            d.solid("rotor", origin + turn.apply(ROTOR_AT))
-                .orient(turn * Turn3::about_z(rotor))
-                .tag("heli", id);
-            d.solid("tail_rotor", origin + turn.apply(TAIL_ROTOR_AT))
-                .orient(turn * Turn3::about(vec3(0.0, 1.0, 0.0), rotor))
-                .no_shadow()
-                .tag("heli", id);
+            draw_heli_at(d, hook, heli.heading, self.frame, heli_id(seat));
             if let Some(line) = self.physics.joint(winch_id(seat)) {
                 draw_line(d, line.from, line.to, "winch", line.id);
             }

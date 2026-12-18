@@ -299,6 +299,22 @@ fn what_turns_is_where_its_carrier_has_it() {
 }
 
 #[test]
+fn an_anchors_body_is_the_anchor_as_drawn() {
+    // The corners of the hull an anchor's body is are on the `anchor` solid,
+    // and reach its box every way, so what the plane drags and a plunger
+    // sticks to is what the picture shows.
+    let (low, high) = assets().mesh("anchor").expect("anchor").bounds();
+    let hull = landho::supply::ANCHOR_HULL;
+    for axis in 0..3 {
+        let along = |point: &Vec3| [point.x, point.y, point.z][axis];
+        let least = hull.iter().map(along).fold(f32::INFINITY, f32::min);
+        let most = hull.iter().map(along).fold(f32::NEG_INFINITY, f32::max);
+        assert!((least - low[axis]).abs() < 1.0, "axis {axis}: {least} and {}", low[axis]);
+        assert!((most - high[axis]).abs() < 1.0, "axis {axis}: {most} and {}", high[axis]);
+    }
+}
+
+#[test]
 #[should_panic(expected = "the starts are")]
 fn a_start_the_game_does_not_know_is_refused() {
     let tuning = Tuning {

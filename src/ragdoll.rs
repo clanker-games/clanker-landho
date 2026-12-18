@@ -1,7 +1,11 @@
 //! The player as drawn (decision 2 in docs/design.md): a figure of six boxes,
-//! a vest, a helmet, two arms and two legs. Standing, it is turned the way the
-//! player faces and walks as the capsule moves: the legs stride and the arms
-//! swing by its [`Gait`], it leans the way it goes and hops between steps.
+//! a vest, a helmet, two arms and two legs, each with its [`TRIM`], smaller
+//! boxes that ride on it: goggles, a face and ear muffs on the helmet, gloves,
+//! boots, and the plunger gun in the right hand. The helmet is its seat's
+//! color. Standing, it is turned the way the player faces, holds the gun out
+//! the way they look, and walks as the capsule moves: the legs stride and the
+//! left arm swings by its [`Gait`], it leans the way it goes and hops between
+//! steps.
 //! Limp, it is a ragdoll: the vest follows the
 //! capsule that lies and tumbles in the state, and the helmet, the arms and the
 //! legs hang from it on joints and flop, in a world of their own with the deck
@@ -10,13 +14,15 @@
 //! and reads nothing of it. The gait is a decoration too. What lines pull on
 //! and the plane hits is still the capsule.
 
-use std::f32::consts::TAU;
+use std::f32::consts::{FRAC_PI_2, TAU};
 
 use engine::prelude::*;
 use engine::trig::sin_cos;
 use physics::prelude::*;
 
-use crate::{Tuning, DARK, DECK_BOX, ISLAND_BOX, PAINT, UNITS_PER_METER, VEST};
+use crate::{
+    Tuning, DARK, DECK_BOX, ISLAND_BOX, PAINT, PLANE_RED, ROPE, SEA, STEEL, UNITS_PER_METER, VEST,
+};
 
 /// A part of the figure: its body's id in the ragdoll's world, where its
 /// middle is in the capsule's own frame (x the way it faces, z up, the
@@ -32,19 +38,30 @@ pub struct Part {
 
 const TORSO: u32 = 1;
 const HEAD: u32 = 2;
-/// The arms' bodies, which hang free.
+/// The arms' bodies, the left and the right, which hang free; the right
+/// holds the gun.
 pub const ARMS: [u32; 2] = [3, 4];
 const LEGS: [u32; 2] = [5, 6];
 const DECK: u32 = 10;
 const ISLAND: u32 = 11;
 
-/// The figure, standing in a capsule 20 high. Each part leaves a gap of half a
-/// unit to the vest, so a part that swings on a hinge does not start inside it.
+/// The trousers, the sea's ramp one step down, and the face, the lightest of
+/// the vest's.
+const TROUSERS: Color = Color::hex(0x16_48_78);
+const SKIN: Color = Color::hex(0xf7_bf_7c);
+
+/// Each seat's helmet, the middle color of a ramp each, so a crew of six is
+/// told apart.
+pub const HELMETS: [Color; 6] = [PAINT, PLANE_RED, SEA, ROPE, STEEL, VEST];
+
+/// The figure, standing in a capsule 20 high: legs of 7, a vest of 7 and a
+/// helmet of 5. Each part leaves a gap to the vest, so a part that swings on a
+/// hinge does not start inside it. The figure's +y is its right.
 pub const PARTS: [Part; 6] = [
     Part {
         id: TORSO,
-        at: vec3(0.0, 0.0, 0.0),
-        size: vec3(6.0, 9.0, 9.0),
+        at: vec3(0.0, 0.0, 1.0),
+        size: vec3(6.0, 9.0, 7.0),
         color: VEST,
         tag: "player",
     },
@@ -58,38 +75,77 @@ pub const PARTS: [Part; 6] = [
     Part {
         id: ARMS[0],
         at: vec3(0.0, -6.25, 0.5),
-        size: vec3(2.5, 2.5, 8.0),
+        size: vec3(2.5, 2.5, 7.5),
         color: VEST,
         tag: "arm",
     },
     Part {
         id: ARMS[1],
         at: vec3(0.0, 6.25, 0.5),
-        size: vec3(2.5, 2.5, 8.0),
+        size: vec3(2.5, 2.5, 7.5),
         color: VEST,
         tag: "arm",
     },
     Part {
         id: LEGS[0],
-        at: vec3(0.0, -2.25, -7.25),
-        size: vec3(3.0, 3.0, 5.0),
-        color: DARK,
+        at: vec3(0.0, -2.25, -6.25),
+        size: vec3(3.0, 3.0, 7.0),
+        color: TROUSERS,
         tag: "leg",
     },
     Part {
         id: LEGS[1],
-        at: vec3(0.0, 2.25, -7.25),
-        size: vec3(3.0, 3.0, 5.0),
-        color: DARK,
+        at: vec3(0.0, 2.25, -6.25),
+        size: vec3(3.0, 3.0, 7.0),
+        color: TROUSERS,
         tag: "leg",
     },
 ];
+
+/// A box that rides on a part of the figure: the part's id, where its middle
+/// is from the part's middle in the part's own frame, its size, its color,
+/// and whether it casts a shadow of its own. It is drawn only: the ragdoll
+/// has no body for it. No face of one lies in a face of its part.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Trim {
+    pub on: u32,
+    pub at: Vec3,
+    pub size: Vec3,
+    pub color: Color,
+    pub shadow: bool,
+}
+
+const fn trim(on: u32, at: Vec3, size: Vec3, color: Color, shadow: bool) -> Trim {
+    Trim { on, at, size, color, shadow }
+}
+
+/// The figure's trim: the hips under the vest; on the helmet the goggles,
+/// the face under them and a muff over each ear; a glove on each hand; a boot
+/// on each foot, its toe ahead; and the gun's barrel through the right glove,
+/// along the arm.
+pub const TRIM: [Trim; 10] = [
+    trim(TORSO, vec3(0.0, 0.0, -3.9), vec3(5.4, 8.4, 1.6), TROUSERS, false),
+    trim(HEAD, vec3(2.9, 0.0, 0.6), vec3(0.8, 5.2, 1.5), DARK, false),
+    trim(HEAD, vec3(2.85, 0.0, -1.3), vec3(0.5, 4.4, 2.0), SKIN, false),
+    trim(HEAD, vec3(0.0, -3.1, 0.0), vec3(2.4, 0.8, 2.6), DARK, false),
+    trim(HEAD, vec3(0.0, 3.1, 0.0), vec3(2.4, 0.8, 2.6), DARK, false),
+    trim(ARMS[0], vec3(0.0, 0.0, -3.1), vec3(3.1, 3.1, 2.0), DARK, false),
+    trim(ARMS[1], vec3(0.0, 0.0, -3.1), vec3(3.1, 3.1, 2.0), DARK, false),
+    trim(LEGS[0], vec3(0.6, 0.0, -2.6), vec3(4.4, 3.5, 2.0), DARK, true),
+    trim(LEGS[1], vec3(0.6, 0.0, -2.6), vec3(4.4, 3.5, 2.0), DARK, true),
+    trim(ARMS[1], vec3(0.0, 0.0, -5.6), vec3(2.0, 2.0, 6.0), STEEL, true),
+];
+
+/// Where the mouth of the plunger's cup is while it is in the gun, from the
+/// right arm's middle in the arm's own frame: past the barrel's end, its
+/// handle down the barrel.
+const LOADED: Vec3 = vec3(0.0, 0.0, -11.4);
 
 /// Where the head nods and the legs swing, about the figure's own y, and how
 /// far each way, radians; and where the arms hang free from the shoulders.
 const NECK: Vec3 = vec3(0.0, 0.0, 4.75);
 const NOD: (f32, f32) = (-0.7, 0.7);
-const HIPS: [Vec3; 2] = [vec3(0.0, -2.25, -4.75), vec3(0.0, 2.25, -4.75)];
+const HIPS: [Vec3; 2] = [vec3(0.0, -2.25, -2.75), vec3(0.0, 2.25, -2.75)];
 const STRIDE: (f32, f32) = (-1.4, 1.4);
 const SHOULDERS: [Vec3; 2] = [vec3(0.0, -5.75, 4.0), vec3(0.0, 5.75, 4.0)];
 
@@ -142,13 +198,28 @@ impl Gait {
     }
 }
 
-/// The figure standing at `pos`, turned by `turn`, as `gait` has it walking:
-/// each part with where its middle is and how it is turned. The legs stride
-/// about the hips and the arms swing about the shoulders, each arm against
-/// its side's leg; going sideways the legs part and close and the arms lift.
-/// The whole of it leans about its soles the way it goes, and is set down so
-/// its lowest sole is on the deck with its legs apart, and hops as they pass.
-pub fn standing(pos: Vec3, turn: Turn3, gait: &Gait, tuning: &Tuning) -> [(Part, Vec3, Turn3); 6] {
+/// The right arm holding the gun out, `aim` radians down from level: where
+/// its middle is in the figure's frame, and its turn there.
+fn aimed(aim: f32) -> (Vec3, Turn3) {
+    let part = PARTS[3];
+    let raised = Turn3::about(vec3(0.0, 1.0, 0.0), aim - FRAC_PI_2);
+    (SHOULDERS[1] + raised.apply(part.at - SHOULDERS[1]), raised)
+}
+
+/// The figure standing at `pos`, turned by `turn`, as `gait` has it walking
+/// and holding the gun out `aim` radians down from level: each part with
+/// where its middle is and how it is turned. The legs stride about the hips
+/// and the left arm swings about its shoulder, against its side's leg; going
+/// sideways the legs part and close and the arm lifts. The whole of it leans
+/// about its soles the way it goes, and is set down so its lowest sole is on
+/// the deck with its legs apart, and hops as they pass.
+pub fn standing(
+    pos: Vec3,
+    turn: Turn3,
+    gait: &Gait,
+    aim: f32,
+    tuning: &Tuning,
+) -> [(Part, Vec3, Turn3); 6] {
     let (swing, between) = gait.stride();
     let (ahead, aside) = (gait.pace.x * swing, gait.pace.y.abs() * (1.0 - between));
     let pace = gait.pace.length();
@@ -171,14 +242,17 @@ pub fn standing(pos: Vec3, turn: Turn3, gait: &Gait, tuning: &Tuning) -> [(Part,
                 * Turn3::about(along, side * most * ahead);
             (pivots[index], swung)
         };
-        let (pivot, swung) = if LEGS.contains(&part.id) {
-            limb(HIPS, LEGS, tuning.leg_swing, PART)
-        } else if ARMS.contains(&part.id) {
-            limb(SHOULDERS, [ARMS[1], ARMS[0]], tuning.arm_swing, LIFT)
+        let (at, swung) = if LEGS.contains(&part.id) {
+            let (pivot, swung) = limb(HIPS, LEGS, tuning.leg_swing, PART);
+            (pivot + swung.apply(part.at - pivot), swung)
+        } else if part.id == ARMS[0] {
+            let (pivot, swung) = limb(SHOULDERS, [ARMS[1], ARMS[0]], tuning.arm_swing, LIFT);
+            (pivot + swung.apply(part.at - pivot), swung)
+        } else if part.id == ARMS[1] {
+            aimed(aim)
         } else {
             (part.at, Turn3::NONE)
         };
-        let at = pivot + swung.apply(part.at - pivot);
         (part, soles + lean.apply(at - soles), lean * swung)
     });
     let lowest = posed
@@ -201,13 +275,44 @@ fn lowest_corner(at: Vec3, size: Vec3, turn: Turn3) -> f32 {
     lowest
 }
 
+/// Draws a figure: each of `parts` as a box, the helmet in `helmet`, with its
+/// trim, and the plunger in the gun's barrel while it is `loaded`. `id` gives
+/// a command its id from its tag and its count among the parts or the trim.
+pub fn draw(
+    d: &mut DrawList,
+    parts: impl IntoIterator<Item = (Part, Vec3, Turn3)>,
+    helmet: Color,
+    loaded: bool,
+    id: impl Fn(&'static str, usize) -> u32,
+) {
+    for (index, (part, pos, turn)) in parts.into_iter().enumerate() {
+        let color = if part.id == HEAD { helmet } else { part.color };
+        d.block(pos, part.size, color).orient(turn).tag(part.tag, id(part.tag, index));
+        for (index, trim) in TRIM.iter().enumerate().filter(|(_, trim)| trim.on == part.id) {
+            let block = d.block(pos + turn.apply(trim.at), trim.size, trim.color).orient(turn);
+            let block = if trim.shadow { block } else { block.no_shadow() };
+            block.tag("trim", id("trim", index));
+        }
+        if loaded && part.id == ARMS[1] {
+            // The plunger's +x, the way its cup faces, down the arm.
+            let down = Turn3::about(vec3(0.0, 1.0, 0.0), FRAC_PI_2);
+            d.solid("plunger", pos + turn.apply(LOADED))
+                .orient(turn * down)
+                .no_shadow()
+                .tag("gun", id("gun", 0));
+        }
+    }
+}
+
 /// The capsule as the state has it: where its middle is, its turn, and its
-/// velocity.
+/// velocity; and how far down from level the player looks, which the gun's
+/// arm is held out by.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Pose {
     pub pos: Vec3,
     pub turn: Turn3,
     pub vel: Vec3,
+    pub aim: f32,
 }
 
 /// The ragdoll of a player lying limp.
@@ -218,8 +323,9 @@ pub struct Ragdoll {
 }
 
 impl Ragdoll {
-    /// The figure as it stands in `pose`, each limb moving with it, the vest
-    /// a body that follows the capsule and the rest hung from it.
+    /// The figure as it stands in `pose`, the gun held out, each limb moving
+    /// with it, the vest a body that follows the capsule and the rest hung
+    /// from it.
     pub fn laid(gravity: f32, limp_at: u32, pose: Pose) -> Ragdoll {
         let mut physics = Physics3::new(UNITS_PER_METER, vec3(0.0, 0.0, -gravity));
         for (id, (center, size)) in [(DECK, DECK_BOX), (ISLAND, ISLAND_BOX)] {
@@ -228,15 +334,20 @@ impl Ragdoll {
         let place = |at: Vec3| pose.pos + pose.turn.apply(at);
         for part in PARTS {
             let shape = Shape3::Box { size: part.size };
-            let body = if part.id == TORSO {
-                NewBody3::moving(shape, place(part.at))
+            let (at, turned) = if part.id == ARMS[1] {
+                aimed(pose.aim)
             } else {
-                NewBody3::dynamic(shape, place(part.at))
+                (part.at, Turn3::NONE)
+            };
+            let body = if part.id == TORSO {
+                NewBody3::moving(shape, place(at))
+            } else {
+                NewBody3::dynamic(shape, place(at))
                     .velocity(pose.vel)
                     .damping(0.3, 1.5)
                     .friction(0.6)
             };
-            physics.add(part.id, body.turn(pose.turn));
+            physics.add(part.id, body.turn(pose.turn * turned));
         }
         let across = pose.turn.apply(vec3(0.0, 1.0, 0.0));
         physics.hinge(HEAD, Some(TORSO), place(NECK), across, Some(NOD));

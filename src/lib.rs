@@ -50,10 +50,14 @@
 //! window.
 
 pub mod button;
+pub mod grenade;
 pub mod hangar;
 pub mod models;
 pub mod ragdoll;
 pub mod rescue;
+pub mod shop;
+pub mod sound;
+pub mod supply;
 
 use std::cell::Cell;
 use std::f32::consts::{PI, TAU};
@@ -65,7 +69,10 @@ use serde::{Deserialize, Serialize};
 
 pub use button::{BUTTON_AT, BUTTON_SIZE};
 pub use ragdoll::{Gait, Pose, Ragdoll};
+pub use grenade::Blast;
 pub use rescue::{Heli, Lift};
+pub use shop::{COMPUTER_AT, Item};
+pub use supply::{Good, Haul, PAD_AT, Supply};
 
 /// The canvas, which a scene wants larger than the default.
 pub const CANVAS_SIZE: (u32, u32) = (640, 360);
@@ -117,6 +124,18 @@ pub const PLANE: u32 = 3;
 /// does. The weld's joint id.
 pub const WINGS: u32 = 4;
 pub const WING_WELD: u32 = 3;
+/// The shop's computer by the button, a fixed body ([`shop`]); the hook of
+/// the supply helicopter that brings what the crew bought, a ball the game
+/// flies, the crate slung under it, and the sling's joint ([`supply`]).
+pub const COMPUTER: u32 = 5;
+pub const SUPPLY: u32 = 6;
+pub const CRATE: u32 = 7;
+pub const SLING: u32 = 5;
+/// What the crew has bought and has on the deck, anchors and grenades, each a
+/// body: the most there may be, with what is on order and in the crew's
+/// pockets, and their ids.
+pub const GOODS: u32 = 24;
+pub const GOOD_IDS: Range<u32> = 200..200 + GOODS;
 
 /// Whether a body is the plane's: its box or its wings.
 pub fn is_plane(id: u32) -> bool {
@@ -326,6 +345,8 @@ pub const BAR: HintBar = HintBar {
 /// player may bind to other keys and has on a pad's triggers.
 pub const FIRE: Act = Act::of(<World as Game>::ACTIONS, "fire");
 pub const TIE: Act = Act::of(<World as Game>::ACTIONS, "tie");
+/// Throws a pulse grenade from the player's pocket ([`grenade`]).
+pub const THROW: Act = Act::of(<World as Game>::ACTIONS, "throw");
 
 /// The numbers a person tunes while watching. `tuning.toml` is the only place
 /// the values live. The frictions and the plane's mass are read as a body is
@@ -402,6 +423,22 @@ pub struct Tuning {
     pub sea_clear: f32,
     pub sea_current: f32,
     pub rescue_lie: u32,
+    pub start_money: u32,
+    pub shop_reach: f32,
+    pub anchor_price: u32,
+    pub heavy_anchor_price: u32,
+    pub grenade_price: u32,
+    pub anchor_mass: f32,
+    pub heavy_anchor_mass: f32,
+    pub anchor_friction: f32,
+    pub supply_sling: f32,
+    pub supply_open: u32,
+    pub pickup_reach: f32,
+    pub grenade_speed: f32,
+    pub grenade_fuse: u32,
+    pub pulse_reach: f32,
+    pub pulse_push: f32,
+    pub pulse_fling: f32,
 }
 
 impl Default for Tuning {
@@ -438,8 +475,9 @@ impl Tuning {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Phase {
-    /// No run yet: the crew is on the deck, and the first plane comes when a
-    /// player presses the button by the island.
+    /// No plane is called: the crew is on the deck, before a run and between
+    /// its rounds, the shop is open, and the next plane comes when a player
+    /// presses the button by the island.
     Waiting,
     /// No plane yet.
     Prep,
@@ -501,6 +539,10 @@ pub struct Done {
     pub started: bool,
     pub fell: bool,
     pub rescued: bool,
+    pub bought: bool,
+    pub delivered: bool,
+    pub threw: bool,
+    pub pulsed: bool,
 }
 
 /// A fact the game emits during a step, with the seat of the player it is
@@ -552,6 +594,24 @@ pub enum Event {
     Winched { seat: u32 },
     /// It set them down on the deck at their start and let go.
     Rescued { seat: u32 },
+    /// A player bought a thing at the shop's computer, and it is on order.
+    Bought { seat: u32, item: Item },
+    /// The supply helicopter is on its way with a crate of `items` things.
+    SupplyInbound { items: u32 },
+    /// Its crate is on the deck and has opened: `items` things stand there.
+    Delivered { items: u32 },
+    /// Its crate went in the sea, with the `items` things in it.
+    SupplyLost { items: u32 },
+    /// A thing the crew bought went in the sea.
+    Sunk { item: Item },
+    /// A player walked over a grenade and has it.
+    PickedUp { seat: u32 },
+    /// A player threw a grenade, its fuse lit.
+    Threw { seat: u32 },
+    /// A grenade went off, and pushed `pushed` bodies.
+    Pulse { pushed: u32 },
+    /// A grenade's pulse threw the player off their feet.
+    Blasted { seat: u32 },
     /// The plane is still on the deck, and paid.
     Caught { damage: f32, paid: u32 },
     /// The plane left the deck.
@@ -570,12 +630,20 @@ pub struct Member {
     /// and how far the view tilts down from level, negative up.
     pub heading: f32,
     pub tilt: f32,
-    /// Whether `a`, `fire`, `tie` and `b` were held last step: each of what
-    /// they do but the reel needs a fresh press.
+    /// Whether `a`, `fire`, `tie`, `b`, `throw`, up and down were held last
+    /// step: each of what they do but the reel needs a fresh press.
     pub held_a: bool,
     pub held_click: bool,
     pub held_tie: bool,
     pub held_b: bool,
+    pub held_throw: bool,
+    pub held_up: bool,
+    pub held_down: bool,
+    /// The row of the shop they have chosen, while they have it open
+    /// ([`shop`]).
+    pub shop: Option<u32>,
+    /// The grenades in their pocket ([`grenade`]).
+    pub grenades: u32,
     /// The plunger gun's plunger.
     pub plunger: Plunger,
     /// Whether the rope is tied, the step it was tied at, and its length: the
@@ -618,6 +686,11 @@ impl Member {
             held_click: false,
             held_tie: false,
             held_b: false,
+            held_throw: false,
+            held_up: false,
+            held_down: false,
+            shop: None,
+            grenades: 0,
             plunger: Plunger::Held,
             tied: false,
             tied_at: 0,
@@ -662,6 +735,14 @@ pub struct World {
     pub lost: u32,
     /// How the last round ended, shown in its results.
     pub outcome: Option<Outcome>,
+    /// What the crew bought and has on the deck, each a body ([`supply`]).
+    pub goods: Vec<Good>,
+    /// What is bought and waits for the supply helicopter's next trip.
+    pub orders: Vec<Item>,
+    /// The supply helicopter, while it is out.
+    pub supply: Option<Supply>,
+    /// The grenades' pulses of the last frames, to draw ([`grenade`]).
+    pub blasts: Vec<Blast>,
     pub done: Done,
 }
 
@@ -776,6 +857,7 @@ impl World {
             NewBody3::fixed(Shape3::Box { size }, center).friction(0.5),
         );
         physics.add(BUTTON, button::button_body(0.5));
+        physics.add(COMPUTER, shop::computer_body(0.5));
         physics.add(PLAYER, new_player(tuning, START));
         physics
     }
@@ -863,12 +945,24 @@ impl World {
         self.player(seat).pos + vec3(forward.x * clear, forward.y * clear, EYE / 2.0)
     }
 
-    /// The name of a body, for the HUD.
+    /// The name of a body, for the HUD: a thing the crew bought by what it
+    /// is, and the rest by [`World::name_of`].
+    pub fn name(&self, id: u32) -> &'static str {
+        match self.goods.iter().find(|good| good.id == id) {
+            Some(good) => good.item.short(),
+            None => World::name_of(id),
+        }
+    }
+
+    /// The name of a body that is no thing the crew bought.
     pub fn name_of(id: u32) -> &'static str {
         match id {
             DECK => "DECK",
             ISLAND => "ISLAND",
             BUTTON => "BUTTON",
+            COMPUTER => "SHOP",
+            SUPPLY => "HELICOPTER",
+            CRATE => "CRATE",
             PLANE | WINGS => "PLANE",
             id if is_plunger(id) => "PLUNGER",
             id if is_link(id) => "CHAIN",
@@ -972,7 +1066,8 @@ impl World {
     /// held the player pushes nothing and goes where they are pulled.
     fn walk(&mut self, seat: usize, input: &Input) {
         let (ahead, aside) = (-input.axis_y(), input.axis_x());
-        if self.crew[seat].limp > 0 || (ahead == 0.0 && aside == 0.0) {
+        let member = &self.crew[seat];
+        if member.limp > 0 || member.shop.is_some() || (ahead == 0.0 && aside == 0.0) {
             return;
         }
         let forward = Vec2::from_angle(self.crew[seat].heading);
@@ -1087,7 +1182,9 @@ impl World {
         let speed = tuning.reel_speed.min((far - tuning.reel_min) * 4.0);
         let wanted = (speed - along).max(0.0) * (mass / DT);
         let force = toward * wanted.min(tuning.reel_strength * self.weight());
-        let taken = (far + 1.0).clamp(tuning.reel_min, length);
+        // Never longer than the line is: one stuck to a thing at the player's
+        // feet is shorter than the reel's shortest.
+        let taken = (far + 1.0).max(tuning.reel_min).min(length);
         self.physics.force(id, force, None);
         self.physics.force(to, force * -1.0, Some(anchor));
         if taken < length {
@@ -1144,7 +1241,7 @@ impl World {
     /// The body a flying plunger of seat `seat` may stick to, or its line's
     /// other end tie to: not their own player, and no plunger.
     fn takes_a_plunger(seat: usize, id: u32) -> bool {
-        id != player_id(seat) && !is_plunger(id) && !is_heli(id)
+        id != player_id(seat) && !is_plunger(id) && !is_heli(id) && id != SUPPLY
     }
 
     /// After the step: a flying plunger that touched a body sticks to it, a
@@ -1205,7 +1302,7 @@ impl World {
     /// Seat `seat`'s plunger back in the gun, its weld gone with it, the
     /// line's other end if it is in flight, and its line, which is tied to
     /// what it stuck to, taken away.
-    fn drop_plunger(&mut self, seat: usize) {
+    pub(crate) fn drop_plunger(&mut self, seat: usize) {
         self.physics.remove(plunger_id(seat));
         self.physics.remove(tail_id(seat));
         self.physics.unjoin(plunger_line_id(seat));
@@ -1405,7 +1502,7 @@ impl World {
     }
 
     /// Seat `seat` lets go of their feet: limp for a while.
-    fn go_limp(&mut self, seat: usize) {
+    pub(crate) fn go_limp(&mut self, seat: usize) {
         self.physics.set_upright(player_id(seat), false);
         let (limp, frame) = (self.tuning.limp_frames.max(1), self.frame);
         let member = &mut self.crew[seat];
@@ -1426,13 +1523,15 @@ impl World {
         self.crew[seat].over = 0;
     }
 
-    /// A hard hit by the plane knocks a standing player flat, and a chain,
-    /// anyone's, whipping into them trips them.
+    /// A hard hit by the plane, by an anchor it drags or by the supply crate
+    /// knocks a standing player flat, and a chain, anyone's, whipping into
+    /// them trips them.
     fn knocks(&mut self, seat: usize, hits: &[Hit3], events: &mut Vec<Event>) {
         let tuning = &self.tuning;
         let id = player_id(seat);
+        let heavy = |other: u32| is_plane(other) || other == CRATE || self.is_anchor(other);
         let knocked = (hits.iter())
-            .any(|hit| hit.speed >= tuning.knock_speed && hit_between(hit, id, is_plane));
+            .any(|hit| hit.speed >= tuning.knock_speed && hit_between(hit, id, heavy));
         let tripped =
             (hits.iter()).any(|hit| hit.speed >= tuning.trip_speed && hit_between(hit, id, is_link));
         if self.crew[seat].limp > 0 {
@@ -1686,7 +1785,8 @@ impl World {
     }
 
     /// The results shown: the next round, with the plane and the lines gone,
-    /// and after the last plane lost a new run.
+    /// and after the last plane lost a new run, with nothing of the last
+    /// one's money or of what it bought.
     fn next_round(&mut self, events: &mut Vec<Event>) {
         self.remove_plane();
         for seat in 0..SEATS {
@@ -1701,16 +1801,19 @@ impl World {
         if self.lost >= LIVES {
             events.push(Event::RunOver { money: self.money });
             self.round = 1;
-            self.money = 0;
+            self.money = self.tuning.start_money;
             self.lost = 0;
-            if self.waits() {
-                self.enter(Phase::Waiting);
-                return;
-            }
+            self.clear_supplies(events);
         } else {
             self.round += 1;
         }
-        self.enter(Phase::Prep);
+        // The game as it ships waits at the button before each round, so the
+        // crew has the time to shop and to drag what it bought into place.
+        if self.waits() {
+            self.enter(Phase::Waiting);
+        } else {
+            self.enter(Phase::Prep);
+        }
     }
 
     fn enter(&mut self, phase: Phase) {
@@ -1763,13 +1866,15 @@ impl World {
         self.physics.joint(line_id(seat)).map(|line| (line.from, line.to))
     }
 
-    /// Seat `seat`'s capsule's place, turn and velocity, for the ragdoll.
+    /// Seat `seat`'s capsule's place, turn and velocity, and how far down
+    /// they look, for the ragdoll.
     pub fn pose(&self, seat: usize) -> Pose {
         let player = self.player(seat);
         Pose {
             pos: player.pos,
             turn: player.turn,
             vel: player.vel,
+            aim: self.crew[seat].tilt,
         }
     }
 
@@ -1794,6 +1899,10 @@ impl World {
         }
         match (self.phase, self.outcome) {
             _ if self.hangar() => Some("THE HANGAR. WALK ABOUT.".to_string()),
+            (Phase::Waiting, _) if self.round > 1 => Some(format!(
+                "ROUND {} NEXT: SHOP OR PRESS THE BUTTON",
+                self.round
+            )),
             (Phase::Waiting, _) => Some("PRESS THE BUTTON BY THE ISLAND".to_string()),
             (Phase::Prep, _) => Some(format!("ROUND {}. STAND BY.", self.round)),
             (Phase::Approach, _) => Some("INCOMING: BIPLANE. ROUTINE.".to_string()),
@@ -1843,7 +1952,7 @@ impl World {
             d.rect(across, ink).tag("reticle", 1);
             d.rect(down, ink).tag("reticle", 1);
         }
-        let name = World::name_of(hit.body);
+        let name = self.name(hit.body);
         let width = name.len() as f32 * 8.0;
         d.text(vec2(middle.x - width / 2.0, middle.y + 16.0), name, ink)
             .tag("reticle", 2);
@@ -1859,8 +1968,19 @@ impl World {
         if member.rescuing() {
             return BAR.fit(vec![Hint::note("hang on, help is coming")]);
         }
+        if member.shop.is_some() {
+            return BAR.fit(vec![
+                Hint::note("up, down choose"),
+                Hint::key(buttons::A, "buy"),
+                Hint::key(buttons::B, "close"),
+            ]);
+        }
         if member.tied {
             hints.push(Hint::key(buttons::A, "let go"));
+        } else if self.wants_shop(seat) {
+            hints.push(Hint::key(buttons::A, "shop"));
+        } else if self.can_press(seat) && self.round > 1 {
+            hints.push(Hint::key(buttons::A, "next plane"));
         } else if self.can_press(seat) {
             hints.push(Hint::key(buttons::A, "start the run"));
         } else if self.phase == Phase::Waiting && !self.hangar() {
@@ -1880,6 +2000,9 @@ impl World {
                     hints.push(Hint::key("{tie}", "tie across"));
                 }
             }
+            if member.grenades > 0 {
+                hints.push(Hint::key("{throw}", "throw"));
+            }
         }
         if hints.len() <= 1 && !self.hook_near(seat) {
             hints.insert(0, Hint::note("walk, look about"));
@@ -1887,31 +2010,30 @@ impl World {
         BAR.fit(hints)
     }
 
-    /// The figure of seat `seat`'s player, a vest and a yellow helmet turned
-    /// the way they face; lying limp, the ragdoll laid for this limp, or the
-    /// figure as the capsule lies until there is one.
+    /// The figure of seat `seat`'s player, a vest and a helmet of the seat's
+    /// color turned the way they face, the plunger in its gun while they hold
+    /// it; lying limp, the ragdoll laid for this limp, or the figure as the
+    /// capsule lies until there is one.
     fn draw_player(&self, seat: usize, d: &mut DrawList) {
         let member = &self.crew[seat];
+        let helmet = ragdoll::HELMETS[seat % ragdoll::HELMETS.len()];
+        let loaded = member.plunger == Plunger::Held;
+        let id = |tag: &'static str, index: usize| match tag {
+            "trim" | "gun" => (seat * 16 + index) as u32,
+            _ => part_id(seat, tag, index),
+        };
         let flopped = Cell::new(false);
         if member.limp > 0 {
             member.ragdoll.show(d, |ragdoll, d: &mut DrawList| {
                 if ragdoll.laid_for != member.limp_at {
                     return;
                 }
-                for (index, (part, pos, turn)) in ragdoll.parts().enumerate() {
-                    d.block(pos, part.size, part.color)
-                        .orient(turn)
-                        .tag(part.tag, part_id(seat, part.tag, index));
-                }
+                ragdoll::draw(d, ragdoll.parts(), helmet, loaded, id);
                 flopped.set(true);
             });
         }
         if !flopped.get() {
-            for (index, (part, pos, turn)) in self.figure(seat).into_iter().enumerate() {
-                d.block(pos, part.size, part.color)
-                    .orient(turn)
-                    .tag(part.tag, part_id(seat, part.tag, index));
-            }
+            ragdoll::draw(d, self.figure(seat), helmet, loaded, id);
         }
     }
 
@@ -1925,7 +2047,7 @@ impl World {
         if member.limp == 0 {
             member.gait.show(&mut gait, |walking, gait: &mut Gait| *gait = *walking);
         }
-        ragdoll::standing(pos, turn, &gait, &self.tuning)
+        ragdoll::standing(pos, turn, &gait, member.tilt, &self.tuning)
     }
 
     /// The deck as it is, from seat `seat`'s camera.
@@ -2025,6 +2147,11 @@ impl World {
                 .tag("rope", link.id);
         }
         self.draw_button(d);
+        self.draw_computer(d);
+        self.draw_pad(d);
+        self.draw_goods(d);
+        self.draw_supply(d);
+        self.draw_blasts(d);
         self.draw_helis(d);
         d.end_scene();
     }
@@ -2065,9 +2192,16 @@ impl World {
                 member.plunger
             {
                 let meters = (length / UNITS_PER_METER).round() as u32;
-                let line = format!("PLUNGER ON {}  {meters}M", World::name_of(to));
+                let line = format!("PLUNGER ON {}  {meters}M", self.name(to));
                 d.text_scaled(vec2(12.0, 312.0), line, TEXT_SCALE, HUD_INK)
                     .tag("hud", 1);
+            }
+            // The grenades in their pocket, at the top right.
+            if member.grenades > 0 {
+                let line = format!("GRENADES {}", member.grenades);
+                let width = line.len() as f32 * 8.0 * TEXT_SCALE as f32;
+                let at = vec2(CANVAS_SIZE.0 as f32 - 12.0 - width, 34.0);
+                d.text_scaled(at, line, TEXT_SCALE, HUD_INK).tag("hud", 2);
             }
         }
         if let Some(banner) = self.banner(seat) {
@@ -2081,21 +2215,42 @@ impl World {
             .tag("hud", 0);
             d.text_scaled(at, banner, TEXT_SCALE, HUD_INK).tag("hud", 0);
         }
-        self.draw_reticle(seat, d);
+        if self.crew[seat].shop.is_some() {
+            self.draw_shop(seat, d);
+        } else {
+            self.draw_reticle(seat, d);
+        }
         BAR.draw(&self.hints(seat), d);
     }
 
     /// One seat's turn of a step, before the physics: what their buttons do.
     fn act(&mut self, seat: usize, input: &Input, events: &mut Vec<Event>) {
-        if input.a && !self.crew[seat].held_a {
-            if self.can_press(seat) {
-                self.press(seat, events);
-            } else {
-                self.tie_or_cut(seat, events);
+        let member = &mut self.crew[seat];
+        let fresh = shop::Fresh {
+            a: input.a && !member.held_a,
+            up: input.up && !member.held_up,
+            down: input.down && !member.held_down,
+        };
+        member.held_a = input.a;
+        member.held_up = input.up;
+        member.held_down = input.down;
+        if member.shop.is_some() {
+            // At the shop's computer the buttons work its list, and nothing
+            // else.
+            self.browse(seat, input, fresh, events);
+        } else {
+            if fresh.a {
+                if self.wants_shop(seat) {
+                    self.crew[seat].shop = Some(0);
+                } else if self.can_press(seat) {
+                    self.press(seat, events);
+                } else {
+                    self.tie_or_cut(seat, events);
+                }
             }
+            self.gun(seat, input, events);
+            self.throw(seat, input, events);
         }
-        self.crew[seat].held_a = input.a;
-        self.gun(seat, input, events);
         self.plunger_flies(seat, events);
     }
 
@@ -2140,8 +2295,9 @@ impl Game for World {
 
     /// The gun's two clicks, as actions (the engine's A180), so a pad has
     /// them on its triggers and a player may bind them elsewhere: `fire`
-    /// shoots and reels, `tie` ties the line across. Add a new one at the
-    /// end, so old scripts and replays mean what they meant.
+    /// shoots and reels, `tie` ties the line across; and `throw`, which
+    /// throws a grenade. Add a new one at the end, so old scripts and replays
+    /// mean what they meant.
     const ACTIONS: &'static [Action] = &[
         Action::new("fire", "Shoot and reel")
             .key(Bind::MouseLeft)
@@ -2149,6 +2305,9 @@ impl Game for World {
         Action::new("tie", "Tie across")
             .key(Bind::MouseRight)
             .pad(Bind::PadLT),
+        Action::new("throw", "Throw a grenade")
+            .key(Bind::G)
+            .pad(Bind::PadRB),
     ];
 
     /// A crew of up to six (decision 7), in a rollback match through the
@@ -2182,6 +2341,10 @@ impl Game for World {
         AssetFile {
             name: "ship.mesh",
             bytes: include_bytes!("../assets/ship.mesh"),
+        },
+        AssetFile {
+            name: "sounds.toml",
+            bytes: include_bytes!("../assets/sounds.toml"),
         },
     ];
 
@@ -2223,8 +2386,13 @@ impl Game for World {
             money: 0,
             lost: 0,
             outcome: None,
+            goods: Vec::new(),
+            orders: Vec::new(),
+            supply: None,
+            blasts: Vec::new(),
             done: Done::default(),
         }
+        .with_start_money()
     }
 
     /// A game of one player: the first seat, and no one in the others.
@@ -2255,6 +2423,7 @@ impl Game for World {
             self.swim(seat);
             self.swing(seat);
         }
+        self.steady_sling(events);
 
         let hits = self.physics.step();
 
@@ -2270,6 +2439,13 @@ impl Game for World {
             self.hold_or_fall(seat, events);
         }
         self.run_round(events);
+        self.tend_goods(events);
+        for &seat in &seats {
+            self.gather(seat, events);
+        }
+        self.burn_fuses(events);
+        self.fly_supply(events);
+        self.close_shops();
         for &seat in &seats {
             self.overboard(seat, events);
             self.fly_heli(seat, events);
@@ -2291,6 +2467,25 @@ impl Game for World {
         let seat = (seat as usize).min(SEATS - 1);
         self.draw_scene(seat, d);
         self.draw_hud(seat, d);
+    }
+
+    fn sound(event: &Event) -> Option<&'static str> {
+        Self::sound_seat(event, 0)
+    }
+
+    /// What an event plays in seat `seat`'s window ([`sound::of`]): every
+    /// seat hears the deck alike, but for what only its own player need
+    /// hear, a plunger that missed or came off.
+    fn sound_seat(event: &Event, seat: u32) -> Option<&'static str> {
+        sound::of(event, seat)
+    }
+
+    /// The sounds that last, as seat `seat` hears them ([`sound::voices`]):
+    /// the sea, the plane's engine, a helicopter's rotor, a limp player
+    /// scraping along the deck, steps and a gun's reel, each by where it is
+    /// from the seat's head.
+    fn voices(&self, seat: u32, voices: &mut Voices) {
+        sound::voices(self, seat as usize, voices);
     }
 
     fn set_tuning(&mut self, tuning: Tuning) {
@@ -2346,6 +2541,7 @@ impl Game for World {
         if self.lost > LIVES {
             return Err(format!("{} planes lost, more than {LIVES}", self.lost));
         }
+        self.check_supplies()?;
         Ok(())
     }
 
@@ -2364,6 +2560,10 @@ impl Game for World {
         goals.reach("started", self.done.started);
         goals.reach("fell", self.done.fell);
         goals.reach("rescued", self.done.rescued);
+        goals.reach("bought", self.done.bought);
+        goals.reach("delivered", self.done.delivered);
+        goals.reach("threw", self.done.threw);
+        goals.reach("pulsed", self.done.pulsed);
     }
 
     /// The first seat's cell, the phase, whether its rope is tied, and
@@ -2382,7 +2582,8 @@ impl Game for World {
     }
 
     /// A walk: a turn of the view, then one or two arrows held for a while,
-    /// sometimes with `a`, or a shot, a reel, a drop or a tie across.
+    /// sometimes with `a`, or a shot, a reel, a drop, a tie across or a
+    /// throw.
     fn next_move(&self, rng: &mut Rng) -> Option<Move> {
         let arrows = [
             "up",
@@ -2399,11 +2600,12 @@ impl Game for World {
         let turn = rng.range_i32(-60, 61);
         let tie = if rng.range_i32(0, 3) == 0 { "a " } else { "" };
         let tilt = rng.range_i32(-40, 120);
-        let gun = match rng.range_i32(0, 7) {
+        let gun = match rng.range_i32(0, 8) {
             0 => "fire ".to_string(),
             1 => format!("fire:{} ", rng.range_i32(30, 90)),
             2 => "b ".to_string(),
             3 => "tie ".to_string(),
+            4 => "throw ".to_string(),
             _ => String::new(),
         };
         let script = format!("~{turn},{tilt}:5 {tie}{gun}{held}:{frames}");
@@ -2475,6 +2677,12 @@ impl World {
         self.check_rescue(seat, member)?;
         if !member.here && (member.limp > 0 || member.tied) {
             return Err(format!("seat {seat} is off the deck and limp or tied"));
+        }
+        if member.shop.is_some() && !self.can_shop(seat) {
+            return Err(format!("seat {seat} has the shop open and cannot shop"));
+        }
+        if member.shop.is_some_and(|row| row as usize >= Item::ALL.len()) {
+            return Err(format!("seat {seat}'s row of the shop is {:?}", member.shop));
         }
         if !(-PI..=PI).contains(&member.heading) {
             return Err(format!(

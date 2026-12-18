@@ -13,10 +13,20 @@ v0.3, dated today, and commits nothing. -->
 
 - A run no longer starts by itself: walk to the red button by the island and press {a} when the crew is ready. When a run is over, the deck waits at the button again.
 - Fall in the sea and you are no longer back on deck at once: you float while a rescue helicopter flies in, winches you up, swings you over the deck on its line and sets you down where you started.
+- The crew have a new look: longer legs and boots, gloves, goggles and ear muffs, a helmet of a color for each of the six, and the plunger gun in hand, held out where they look.
 - The crew walk on their legs: they stride, swing their arms, lean the way they go and hop between steps, and their legs whirr when a line drags them along.
 - The plane's wings are solid: stand beside its path and a wing knocks you flat, and a plunger shot into a wing sticks to the plane.
+- The game has sound. The ship's bell rings twice as a plane comes in, and its engine comes up from astern and dies as you stop it. The plunger gun pops, its cup slaps on and its reel ratchets; the rope, a knock, a splash and a payout each have their sound; and the ship's horn ends a run.
+- Under it all is the sea, louder when you are in it, with your boots on the deck, the scrape of being dragged along it and a helicopter's rotor, each heard from the side it is on.
+- The deck waits at the red button before every plane, not only the first: take your time between rounds, then press {a} at the button for the next one.
+- A shop: the computer by the red button opens a list while the deck waits. Choose with up and down, buy with {a} from what the run has earned, close with {b}.
+- What you buy is flown in. A supply helicopter brings a crate on its line, sets it on the yellow square on the deck, and the crate opens to what you bought.
+- Anchors, a light one and a heavy one. Stick a plunger in one, tie it across to the plane, and the plane drags the anchor down the deck instead of you. A lost run takes them away.
+- Pulse grenades. Walk over one to pick it up, throw it with {throw}, and when its fuse runs out it shoves everything near it: the plane, the anchors, the crate and the crew, who it knocks flat.
 
 ## Interface
+
+- The reticle names the shop, the crate and each thing bought, and a count of the grenades you carry is at the top right.
 
 ## Fixes
 

@@ -39,7 +39,9 @@ fn the_player_starts_facing_the_stern_and_sees_the_plane_come_in() {
     let player = seen
         .tag("player", landho::PLAYER)
         .expect("the player is drawn");
-    assert!(player.seen > 200 && player.hidden == 0, "{player:?}");
+    // Nothing hides the vest and the helmet but the figure's own trim.
+    let own = player.hidden_by.iter().all(|(by, _)| by.starts_with("trim:"));
+    assert!(player.seen > 200 && own, "{player:?}");
     let deck = seen.tag("deck", landho::DECK).expect("the deck is drawn");
     assert!(deck.seen > 20_000, "{deck:?}");
 }
