@@ -41,10 +41,16 @@
 //! light and cool in the shade, shadows of everything but the sea, a sky that
 //! pales to the horizon and a haze that takes the far sea into it.
 //!
+//! The plane, the plunger and the island are drawn from solids, low-poly
+//! meshes of `assets/*.mesh` that [`models`] places; [`hangar`] stands every
+//! solid of the game on the deck to look at, in place of a run.
+//!
 //! Its tuning is `tuning.toml`, its palette `assets/palette.txt`, and its
 //! tests are in `tests/`. `cargo sim` runs it headless; `cargo play` opens its
 //! window.
 
+pub mod hangar;
+pub mod models;
 pub mod ragdoll;
 
 use std::cell::Cell;
@@ -240,9 +246,13 @@ pub const EYE: f32 = 8.0;
 
 /// The plane: one box, where its hook is from its middle, and where its
 /// middle is as it touches down.
-pub const PLANE_SIZE: Vec3 = vec3(96.0, 24.0, 24.0);
-pub const HOOK: Vec3 = vec3(-46.0, 0.0, -8.0);
+pub const PLANE_SIZE: Vec3 = models::BIPLANE.size;
+pub const HOOK: Vec3 = models::BIPLANE.hook;
 pub const TOUCHDOWN: Vec3 = vec3(60.0, 0.0, PLANE_SIZE.z / 2.0);
+
+/// The starts `start` of `tuning.toml` may name: a run from its first round,
+/// and the hangar, every solid stood on the deck to look at ([`hangar`]).
+pub const STARTS: [&str; 2] = ["round", "hangar"];
 
 /// Below this height a body is in the sea.
 pub const FALL_Z: f32 = -60.0;
@@ -273,6 +283,7 @@ pub const TIE: Act = Act::of(<World as Game>::ACTIONS, "tie");
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Tuning {
+    pub start: String,
     pub gravity: f32,
     pub walk_speed: f32,
     pub walk_strength: f32,
@@ -618,7 +629,7 @@ pub fn along(dir: Vec3) -> Turn3 {
 
 /// A thin line of rope from `from` to `to`, drawn as a box along it and
 /// tagged `tag` and `id`.
-fn draw_line(d: &mut DrawList, from: Vec3, to: Vec3, tag: &'static str, id: u32) {
+pub(crate) fn draw_line(d: &mut DrawList, from: Vec3, to: Vec3, tag: &'static str, id: u32) {
     let gap = to - from;
     d.block(from + gap * 0.5, vec3(gap.length().max(0.5), 0.8, 0.8), ROPE)
         .orient(along(gap))
@@ -679,6 +690,11 @@ impl World {
             Some(player) => player,
             None => panic!("seat {seat} has no player on the deck"),
         }
+    }
+
+    /// Whether this is the hangar and no run: the tuning's `start`.
+    pub fn hangar(&self) -> bool {
+        self.tuning.start == "hangar"
     }
 
     /// Whether seat `seat` has a player on the deck.
@@ -1583,6 +1599,9 @@ impl World {
 
     /// The round, after the physics has stepped.
     fn run_round(&mut self, events: &mut Vec<Event>) {
+        if self.hangar() {
+            return;
+        }
         self.phase_frames += 1;
         match self.phase {
             Phase::Prep => {
@@ -1647,6 +1666,7 @@ impl World {
             return Some("YOU JOIN AT THE NEXT ROUND.".to_string());
         }
         match (self.phase, self.outcome) {
+            _ if self.hangar() => Some("THE HANGAR. WALK ABOUT.".to_string()),
             (Phase::Prep, _) => Some(format!("ROUND {}. STAND BY.", self.round)),
             (Phase::Approach, _) => Some("INCOMING: BIPLANE. ROUTINE.".to_string()),
             (Phase::Results, Some(outcome)) if outcome.caught => Some(format!(
@@ -1787,8 +1807,8 @@ impl World {
         d.block(center, size, HULL).tag("hull", 0);
         let (center, size) = DECK_BOX;
         d.block(center, size, STEEL).tag("deck", DECK);
-        let (center, size) = ISLAND_BOX;
-        d.block(center, size, STEEL).tag("island", ISLAND);
+        let radar = models::spin(self.frame, models::RADAR_FRAMES);
+        models::draw_island(d, ISLAND_BOX.0, radar, ISLAND);
         // The paint: dashes down the middle and a line along each side.
         for dash in 0..14u32 {
             let x = 60.0 + dash as f32 * 80.0;
@@ -1804,46 +1824,46 @@ impl World {
             .tag("paint", side);
         }
 
-        // The plane: its box, with a fin, a propeller and the hook.
+        // The plane, its propeller turning while it flies or rolls.
         if let Some(plane) = self.plane() {
-            let (pos, turn) = (plane.pos, plane.turn);
-            d.block(pos, PLANE_SIZE, PLANE_RED)
-                .orient(turn)
-                .tag("plane", PLANE);
-            let parts = [
-                (vec3(-40.0, 0.0, 18.0), vec3(14.0, 3.0, 12.0), PLANE_RED),
-                (vec3(49.5, 0.0, 0.0), vec3(3.0, 4.0, 30.0), DARK),
-                (HOOK, vec3(4.0, 4.0, 4.0), DARK),
-            ];
-            for (at, size, color) in parts {
-                d.block(pos + turn.apply(at), size, color)
-                    .orient(turn)
-                    .tag("plane", PLANE);
-            }
+            let turning = self.phase == Phase::Approach
+                || plane.vel.length() >= self.tuning.stop_speed;
+            let spin = if turning {
+                models::spin(self.frame, models::PROP_FRAMES)
+            } else {
+                0.0
+            };
+            models::draw_plane(d, &models::BIPLANE, plane.pos, plane.turn, spin, PLANE);
+        }
+        if self.hangar() {
+            hangar::draw(d, self.frame);
         }
 
-        let side = PLUNGER_RADIUS * 2.0;
         for crew in self.seats() {
             self.draw_player(crew, d);
-            // The plunger, a dark cup, and its line while it is stuck; and
-            // the line's other end in flight.
+            // The plunger and its line while it is stuck, and the line's
+            // other end in flight: each a cup that faces the way it flies, or
+            // along its line from the player once it is stuck.
+            let line = self.physics.joint(plunger_line_id(crew));
             for id in [plunger_id(crew), tail_id(crew)] {
                 if let Some(plunger) = self.physics.body(id) {
-                    d.block(plunger.pos, vec3(side, side, side), DARK)
-                        .orient(plunger.turn)
-                        .tag("plunger", id);
+                    let toward = match line {
+                        Some(line) if id == plunger_id(crew) => line.to - line.from,
+                        _ => plunger.vel,
+                    };
+                    models::draw_plunger(d, plunger.pos, toward, "plunger", id);
                 }
             }
-            if let Some(line) = self.physics.joint(plunger_line_id(crew)) {
+            if let Some(line) = line {
                 draw_line(d, line.from, line.to, "plunger_line", line.id);
             }
         }
-        // Each line tied across, a cup at each end.
+        // Each line tied across, a plunger at each end facing what it holds.
         for tie in self.tie_lines() {
             draw_line(d, tie.from, tie.to, "tie", tie.id);
-            for end in [tie.from, tie.to] {
-                d.block(end, vec3(side, side, side), DARK).tag("tie", tie.id);
-            }
+            let along = tie.to - tie.from;
+            models::draw_plunger(d, tie.from, along * -1.0, "tie", tie.id);
+            models::draw_plunger(d, tie.to, along, "tie", tie.id);
         }
 
         // The chains, each link as its body lies, a seat's links as long as
@@ -1976,10 +1996,28 @@ impl Game for World {
     /// Every file in `assets/`, by its path from that folder, embedded with
     /// `include_bytes!`. A test fails on a file there that this list leaves
     /// out.
-    const ASSETS: &'static [AssetFile<'static>] = &[AssetFile {
-        name: "palette.txt",
-        bytes: include_bytes!("../assets/palette.txt"),
-    }];
+    const ASSETS: &'static [AssetFile<'static>] = &[
+        AssetFile {
+            name: "palette.txt",
+            bytes: include_bytes!("../assets/palette.txt"),
+        },
+        AssetFile {
+            name: "planes.mesh",
+            bytes: include_bytes!("../assets/planes.mesh"),
+        },
+        AssetFile {
+            name: "heli.mesh",
+            bytes: include_bytes!("../assets/heli.mesh"),
+        },
+        AssetFile {
+            name: "gear.mesh",
+            bytes: include_bytes!("../assets/gear.mesh"),
+        },
+        AssetFile {
+            name: "ship.mesh",
+            bytes: include_bytes!("../assets/ship.mesh"),
+        },
+    ];
 
     type Tuning = Tuning;
     type Event = Event;
@@ -1989,6 +2027,11 @@ impl Game for World {
     /// first seat's player is on the deck from frame 0; the others come on in
     /// the first step, if they play.
     fn new(seed: u64, tuning: Tuning) -> Self {
+        assert!(
+            STARTS.contains(&tuning.start.as_str()),
+            "start = {:?}: the starts are {STARTS:?}",
+            tuning.start
+        );
         let mut physics = World::build(&tuning);
         physics.step();
         let mut crew: Vec<Member> = (0..SEATS).map(|_| Member::empty()).collect();

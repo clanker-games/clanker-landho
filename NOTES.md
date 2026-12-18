@@ -25,6 +25,8 @@ v0.3, dated today, and commits nothing. -->
 - The mouse turns and tilts the view over your shoulder, and the arrows walk the way you face.
 - The plunger gun is on a gamepad's triggers: right trigger shoots and reels, left trigger ties across. Both can be bound to other keys in Controls.
 - A reticle in the middle of the screen lights up and names what you're aiming at when it's in range.
+- The plane is a red biplane now, where it was a red box: two wings on struts, a propeller that turns until it stops, wheels, a pilot in the cockpit and the hook under its tail.
+- The plunger is a red rubber cup on a wooden handle, and the island has a bridge with windows, a funnel, a mast and a radar that turns.
 - The ship is out under a sun: the plane, the crew, the chain and the island cast shadows on the deck, the sky pales toward the horizon and the far sea fades into it.
 
 ## Fixes

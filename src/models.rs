@@ -1,0 +1,162 @@
+//! The solids of `assets/*.mesh` as the game uses them: the box each plane's
+//! body is and where its hook and propeller are, where a part that turns sits
+//! on what carries it, and how each thing of several solids is drawn.
+//!
+//! The mesh files are written by `cargo run -q --example models` from
+//! `examples/models`, and `tests/models.rs` holds these numbers to them.
+
+use std::f32::consts::{PI, TAU};
+
+use engine::prelude::*;
+use engine::trig;
+
+const AHEAD: Vec3 = vec3(1.0, 0.0, 0.0);
+const ASIDE: Vec3 = vec3(0.0, 1.0, 0.0);
+
+/// A plane: its solid, which faces +x with its origin at the middle of the
+/// box its body is, the solid that casts its shadow, the box, where its
+/// landing hook is from that middle, and its propeller's solid and place.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlaneModel {
+    pub name: &'static str,
+    pub shadow: &'static str,
+    pub size: Vec3,
+    pub hook: Vec3,
+    pub prop: &'static str,
+    pub nose: Vec3,
+}
+
+/// Round 1's plane, the one the game flies now.
+pub const BIPLANE: PlaneModel = PlaneModel {
+    name: "biplane",
+    shadow: "biplane_shadow",
+    size: vec3(96.0, 24.0, 24.0),
+    hook: vec3(-46.0, 0.0, -8.0),
+    prop: "prop2",
+    nose: vec3(46.0, 0.0, 2.0),
+};
+
+/// Round 2's and round 3's, which no round flies yet.
+pub const TRAINER: PlaneModel = PlaneModel {
+    name: "trainer",
+    shadow: "trainer_shadow",
+    size: vec3(112.0, 28.0, 28.0),
+    hook: vec3(-54.0, 0.0, -9.0),
+    prop: "prop2",
+    nose: vec3(53.0, 0.0, 1.5),
+};
+pub const FIGHTER: PlaneModel = PlaneModel {
+    name: "fighter",
+    shadow: "fighter_shadow",
+    size: vec3(128.0, 28.0, 30.0),
+    hook: vec3(-61.0, 0.0, -10.0),
+    prop: "prop3",
+    nose: vec3(60.0, 0.0, 1.0),
+};
+pub const PLANES: [PlaneModel; 3] = [BIPLANE, TRAINER, FIGHTER];
+
+/// On the helicopter, from its origin on the ground under its mast: where its
+/// rotor turns, where its tail rotor does, and the hook a load hangs from.
+pub const ROTOR_AT: Vec3 = vec3(0.0, 0.0, 43.0);
+pub const TAIL_ROTOR_AT: Vec3 = vec3(-97.0, 3.0, 37.0);
+pub const SLING_AT: Vec3 = vec3(0.0, 0.0, 3.0);
+/// Where a sling or a parachute ties to a crate, from its origin on the ground.
+pub const CRATE_TOP: Vec3 = vec3(0.0, 0.0, 18.0);
+/// Where a line ties to the anchor, from its origin on the ground.
+pub const ANCHOR_RING: Vec3 = vec3(0.0, 0.0, 27.0);
+/// Where the fan's blades turn, from its origin on the ground.
+pub const FAN_BLADES_AT: Vec3 = vec3(0.0, 0.0, 17.0);
+/// Where the harpoon's gun turns on its pedestal.
+pub const HARPOON_AT: Vec3 = vec3(0.0, 0.0, 9.0);
+/// Where the radar turns, from the island's middle.
+pub const RADAR_AT: Vec3 = vec3(14.0, 0.0, 132.0);
+
+/// The frames a propeller, a rotor, a fan and the radar take to turn once.
+pub const PROP_FRAMES: u32 = 7;
+pub const ROTOR_FRAMES: u32 = 11;
+pub const FAN_FRAMES: u32 = 9;
+pub const RADAR_FRAMES: u32 = 240;
+
+/// How far a thing that turns once every `frames` has turned at `frame`,
+/// from −π to π.
+pub fn spin(frame: u32, frames: u32) -> f32 {
+    let frames = frames.max(1);
+    (frame % frames) as f32 / frames as f32 * TAU - PI
+}
+
+/// The turn that takes a solid's +x to the way `toward` points, kept level
+/// across. No turn for a `toward` of no length.
+pub fn facing(toward: Vec3) -> Turn3 {
+    let level = toward.ground().length();
+    if !(level > 0.0 || toward.z != 0.0) {
+        return Turn3::NONE;
+    }
+    let heading = if level > 0.0 { toward.ground().angle() } else { 0.0 };
+    let pitch = trig::atan2(toward.z, level);
+    Turn3::about_z(heading) * Turn3::about(ASIDE, PITCH_UP * pitch)
+}
+
+/// The way round y that lifts +x: [`Turn3::about`] turns by the right-hand
+/// rule in a scene whose y runs down seen from above.
+const PITCH_UP: f32 = -1.0;
+
+/// A plane where its body is, its propeller turned by `spin`.
+///
+/// The plane as drawn casts no shadow: a shadow costs by the faces of the
+/// thing that casts it, at every pixel on the thing or in its shade, and a
+/// plane of some 400 faces rolling past the camera took a frame from 6 ms to
+/// 34. Its shadow is cast by a solid of some 40 faces drawn inside it, which
+/// also shades the plane's own body under its wings.
+pub fn draw_plane(d: &mut DrawList, model: &PlaneModel, pos: Vec3, turn: Turn3, spin: f32, id: u32) {
+    d.solid(model.shadow, pos).orient(turn).tag("plane", id);
+    d.solid(model.name, pos).orient(turn).no_shadow().tag("plane", id);
+    d.solid(model.prop, pos + turn.apply(model.nose))
+        .orient(turn * Turn3::about(AHEAD, spin))
+        .no_shadow()
+        .tag("plane", id);
+}
+
+/// The helicopter with its origin at `pos`, facing `heading`, its rotors
+/// turned by `spin`.
+pub fn draw_heli(d: &mut DrawList, pos: Vec3, heading: f32, spin: f32, id: u32) {
+    let turn = Turn3::about_z(heading);
+    d.solid("heli", pos).orient(turn).tag("heli", id);
+    d.solid("rotor", pos + turn.apply(ROTOR_AT))
+        .orient(turn * Turn3::about_z(spin))
+        .tag("heli", id);
+    d.solid("tail_rotor", pos + turn.apply(TAIL_ROTOR_AT))
+        .orient(turn * Turn3::about(ASIDE, spin))
+        .tag("heli", id);
+}
+
+/// A fan standing at `pos`, blowing the way `heading` points, its blades
+/// turned by `spin`.
+pub fn draw_fan(d: &mut DrawList, pos: Vec3, heading: f32, spin: f32, id: u32) {
+    let turn = Turn3::about_z(heading);
+    d.solid("fan", pos).orient(turn).tag("fan", id);
+    d.solid("fan_blades", pos + FAN_BLADES_AT)
+        .orient(turn * Turn3::about(AHEAD, spin))
+        .tag("fan", id);
+}
+
+/// A mounted harpoon at `pos`, its gun aimed along `toward`.
+pub fn draw_harpoon(d: &mut DrawList, pos: Vec3, toward: Vec3, id: u32) {
+    d.solid("harpoon_base", pos).tag("harpoon", id);
+    d.solid("harpoon", pos + HARPOON_AT)
+        .orient(facing(toward))
+        .tag("harpoon", id);
+}
+
+/// The island, its middle at `middle`, and its radar turned by `spin`.
+pub fn draw_island(d: &mut DrawList, middle: Vec3, spin: f32, id: u32) {
+    d.solid("island", middle).tag("island", id);
+    d.solid("radar", middle + RADAR_AT)
+        .orient(Turn3::about_z(spin))
+        .tag("island", id);
+}
+
+/// A plunger with the middle of its cup's mouth at `at`, the cup facing the
+/// way `toward` points.
+pub fn draw_plunger(d: &mut DrawList, at: Vec3, toward: Vec3, tag: &'static str, id: u32) {
+    d.solid("plunger", at).orient(facing(toward)).tag(tag, id);
+}

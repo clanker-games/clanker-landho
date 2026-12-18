@@ -1,3 +1,4 @@
+start = "round"          # where the game starts: "round", a run from its first round, or "hangar", every model stood on the deck to walk about and look at
 gravity = 400.0           # units a second squared down; 16 units are a meter
 walk_speed = 70.0         # the speed the arrows walk the player toward, units a second
 walk_strength = 1.5       # the most the player pushes itself along by, as a share of its weight
