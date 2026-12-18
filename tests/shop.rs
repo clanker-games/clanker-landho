@@ -394,7 +394,7 @@ fn a_pulse_slows_the_plane_ahead_of_it_and_throws_the_crew_beside_it() {
     };
     let mut world = World::new(1, tuning.clone());
     world.crew[0].grenades = 1;
-    let rolling = tuning.prep_frames + tuning.approach_frames() + 30;
+    let rolling = tuning.prep_frames + tuning.approach_frames(1) + 30;
     fly(&mut world, rolling, |_| Input::NONE);
     let plane = *world.plane().expect("the plane rolls");
     assert!(plane.vel.x > 150.0, "{:?}", plane.vel);

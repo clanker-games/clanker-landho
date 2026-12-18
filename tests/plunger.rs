@@ -180,7 +180,7 @@ fn a_right_click_at_the_sky_comes_back_and_leaves_the_plunger_stuck() {
 fn a_right_click_on_the_plane_ties_the_deck_to_it_and_frees_the_player() {
     let tuning = Tuning::at_once();
     let mut world = stuck_in_the_deck();
-    let tie_at = tuning.prep_frames + tuning.approach_frames() + 60;
+    let tie_at = tuning.prep_frames + tuning.approach_frames(1) + 60;
     let mut tied_at = None;
     let events = fly(&mut world, 900, |world| {
         if world.frame + 1 == tie_at {
@@ -203,7 +203,7 @@ fn a_right_click_on_the_plane_ties_the_deck_to_it_and_frees_the_player() {
 fn a_tie_across_holds_the_plane_on_a_line_to_the_deck_while_the_player_walks_off() {
     let tuning = Tuning::at_once();
     let mut world = stuck_in_the_deck();
-    let tie_at = tuning.prep_frames + tuning.approach_frames() + 60;
+    let tie_at = tuning.prep_frames + tuning.approach_frames(1) + 60;
     let frames = tie_at + 40 - world.frame;
     fly(&mut world, frames, |world| {
         if world.frame + 1 == tie_at {
@@ -228,7 +228,7 @@ fn a_tie_across_holds_the_plane_on_a_line_to_the_deck_while_the_player_walks_off
 fn a_plunger_on_the_plane_sticks_to_it_and_drags_the_plane_to_a_stop() {
     let tuning = Tuning::at_once();
     let mut world = World::new(1, Tuning::at_once());
-    let shoot_at = tuning.prep_frames + tuning.approach_frames() + 100;
+    let shoot_at = tuning.prep_frames + tuning.approach_frames(1) + 100;
     let events = fly(&mut world, 900, |world| {
         if world.frame + 1 == shoot_at {
             aim_at_plane(world);
@@ -246,7 +246,7 @@ fn a_plunger_shot_into_a_wing_sticks_to_the_plane_and_drags_it_to_a_stop() {
     // The lower wing, out past the box's side, toward the player.
     let tuning = Tuning::at_once();
     let mut world = World::new(1, Tuning::at_once());
-    let shoot_at = tuning.prep_frames + tuning.approach_frames() + 100;
+    let shoot_at = tuning.prep_frames + tuning.approach_frames(1) + 100;
     let mut aimed = None;
     let events = fly(&mut world, 900, |world| {
         if world.frame + 1 == shoot_at {
@@ -265,7 +265,7 @@ fn a_plunger_shot_into_a_wing_sticks_to_the_plane_and_drags_it_to_a_stop() {
 #[test]
 fn a_plunger_stuck_to_the_plane_as_it_comes_in_holds_on_through_its_touchdown() {
     let tuning = Tuning::at_once();
-    let touchdown = tuning.prep_frames + tuning.approach_frames();
+    let touchdown = tuning.prep_frames + tuning.approach_frames(1);
     let shoot_at = touchdown - 40;
     let mut world = World::new(1, Tuning::at_once());
     let events = fly(&mut world, touchdown + 30, |world| {

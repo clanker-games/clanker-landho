@@ -69,6 +69,8 @@ pub fn of(event: &Event, seat: u32) -> Option<&'static str> {
         // Only the player whose plunger it is hears it come back.
         Event::Missed { seat: who } => own(who).then_some("reel_back"),
         Event::Dropped { seat: who } => own(who).then_some("unstick"),
+        // A line torn off under strain is everyone's to hear.
+        Event::Popped { .. } => Some("unstick"),
         Event::Started { .. } => Some("button"),
         Event::Fell { .. } => Some("splash"),
         Event::Winched { .. } => Some("clip"),
@@ -125,7 +127,7 @@ pub fn voices(world: &World, seat: usize, voices: &mut Voices) {
     if let Some(plane) = world.plane() {
         let share = match world.phase {
             Phase::Approach => 1.0,
-            _ => (plane.vel.length() / world.tuning.landing_speed.max(1.0)).clamp(0.0, 1.0),
+            _ => (plane.vel.length() / world.flying().1.speed.max(1.0)).clamp(0.0, 1.0),
         };
         let running = (share * 8.0).min(1.0) * (ENGINE_IDLE + (1.0 - ENGINE_IDLE) * share);
         let (level, pan) = heard(world, seat, plane.pos, ENGINE_REACH);

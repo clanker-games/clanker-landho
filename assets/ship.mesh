@@ -1,6 +1,6 @@
-# The carrier's island and its radar, and what a crew fits a ship with: a
-# winch post, a mounted harpoon and a ramp, each a solid of a scene (the
-# engine's guide, "Scenes").
+# The carrier's island and its radar, a ring set in its deck, and what a crew
+# fits a ship with: a winch post, a mounted harpoon and a ramp, each a solid
+# of a scene (the engine's guide, "Scenes").
 #
 # Written by `cargo run -q --example models`, from examples/models: change it
 # there, never here. A test fails when the two differ.
@@ -505,6 +505,147 @@ triangle c56 c57 c62 b
 triangle c57 c60 c62 b
 triangle c59 c58 c63 b
 triangle c58 c61 c63 b
+
+# A ring set in the deck by its edge that lines are tied to, 10 long and
+# 8 tall on a plate 6 across: its origin on the deck under its middle,
+# its eye looking across the deck, along y.
+solid deck_ring
+corner c0 -5 -3 0
+corner c1 -5 3 0
+corner c2 5 3 0
+corner c3 5 -3 0
+corner c4 -5 3 1
+corner c5 5 3 1
+corner c6 -5 -3 1
+corner c7 5 -3 1
+corner c8 -1.6 -1.2 0.9
+corner c9 -1.6 1.2 0.9
+corner c10 1.6 1.2 0.9
+corner c11 1.6 -1.2 0.9
+corner c12 -1.6 1.2 2.1
+corner c13 1.6 1.2 2.1
+corner c14 -1.6 -1.2 2.1
+corner c15 1.6 -1.2 2.1
+corner c16 2.6 -0.9 4.3
+corner c17 4 -0.9 4.3
+corner c18 2.83 -0.9 1.47
+corner c19 1.84 -0.9 2.46
+corner c20 4 0.9 4.3
+corner c21 2.83 0.9 1.47
+corner c22 2.6 0.9 4.3
+corner c23 1.84 0.9 2.46
+corner c24 0 -0.9 0.3
+corner c25 0 -0.9 1.7
+corner c26 0 0.9 0.3
+corner c27 0 0.9 1.7
+corner c28 -2.83 -0.9 1.47
+corner c29 -1.84 -0.9 2.46
+corner c30 -2.83 0.9 1.47
+corner c31 -1.84 0.9 2.46
+corner c32 -4 -0.9 4.3
+corner c33 -2.6 -0.9 4.3
+corner c34 -4 0.9 4.3
+corner c35 -2.6 0.9 4.3
+corner c36 -2.83 -0.9 7.13
+corner c37 -1.84 -0.9 6.14
+corner c38 -2.83 0.9 7.13
+corner c39 -1.84 0.9 6.14
+corner c40 0 -0.9 8.3
+corner c41 0 -0.9 6.9
+corner c42 0 0.9 8.3
+corner c43 0 0.9 6.9
+corner c44 2.83 -0.9 7.13
+corner c45 1.84 -0.9 6.14
+corner c46 2.83 0.9 7.13
+corner c47 1.84 0.9 6.14
+triangle c0 c1 c2 c
+triangle c0 c2 c3 c
+triangle c1 c4 c5 c
+triangle c1 c5 c2 c
+triangle c4 c6 c7 c
+triangle c4 c7 c5 c
+triangle c6 c0 c3 c
+triangle c6 c3 c7 c
+triangle c0 c1 c6 c
+triangle c1 c4 c6 c
+triangle c3 c2 c7 c
+triangle c2 c5 c7 c
+triangle c8 c9 c10 b
+triangle c8 c10 c11 b
+triangle c9 c12 c13 b
+triangle c9 c13 c10 b
+triangle c12 c14 c15 b
+triangle c12 c15 c13 b
+triangle c14 c8 c11 b
+triangle c14 c11 c15 b
+triangle c8 c9 c14 b
+triangle c9 c12 c14 b
+triangle c11 c10 c15 b
+triangle c10 c13 c15 b
+triangle c16 c17 c18 h
+triangle c16 c18 c19 h
+triangle c17 c20 c21 h
+triangle c17 c21 c18 h
+triangle c20 c22 c23 h
+triangle c20 c23 c21 h
+triangle c22 c16 c19 h
+triangle c22 c19 c23 h
+triangle c19 c18 c24 h
+triangle c19 c24 c25 h
+triangle c18 c21 c26 h
+triangle c18 c26 c24 h
+triangle c21 c23 c27 h
+triangle c21 c27 c26 h
+triangle c23 c19 c25 h
+triangle c23 c25 c27 h
+triangle c25 c24 c28 h
+triangle c25 c28 c29 h
+triangle c24 c26 c30 h
+triangle c24 c30 c28 h
+triangle c26 c27 c31 h
+triangle c26 c31 c30 h
+triangle c27 c25 c29 h
+triangle c27 c29 c31 h
+triangle c29 c28 c32 h
+triangle c29 c32 c33 h
+triangle c28 c30 c34 h
+triangle c28 c34 c32 h
+triangle c30 c31 c35 h
+triangle c30 c35 c34 h
+triangle c31 c29 c33 h
+triangle c31 c33 c35 h
+triangle c33 c32 c36 h
+triangle c33 c36 c37 h
+triangle c32 c34 c38 h
+triangle c32 c38 c36 h
+triangle c34 c35 c39 h
+triangle c34 c39 c38 h
+triangle c35 c33 c37 h
+triangle c35 c37 c39 h
+triangle c37 c36 c40 h
+triangle c37 c40 c41 h
+triangle c36 c38 c42 h
+triangle c36 c42 c40 h
+triangle c38 c39 c43 h
+triangle c38 c43 c42 h
+triangle c39 c37 c41 h
+triangle c39 c41 c43 h
+triangle c41 c40 c44 h
+triangle c41 c44 c45 h
+triangle c40 c42 c46 h
+triangle c40 c46 c44 h
+triangle c42 c43 c47 h
+triangle c42 c47 c46 h
+triangle c43 c41 c45 h
+triangle c43 c45 c47 h
+triangle c45 c44 c17 h
+triangle c45 c17 c16 h
+triangle c44 c46 c20 h
+triangle c44 c20 c17 h
+triangle c46 c47 c22 h
+triangle c46 c22 c20 h
+triangle c47 c45 c16 h
+triangle c47 c16 c22 h
 
 # The mounted harpoon's pedestal, 14 across and 9 tall: its origin on the
 # ground under it. The gun, harpoon, turns at (0, 0, 9).

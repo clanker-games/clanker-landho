@@ -32,8 +32,8 @@ use std::time::Instant;
 use engine::assets::Assets;
 use engine::prelude::*;
 use engine::seen;
-use landho::models::{self, BIPLANE, PLANES, facing};
-use landho::{HOOK, ISLAND, PLANE, PLANE_SIZE, Phase, Tuning, World};
+use landho::models::{self, PLANES, facing};
+use landho::{ISLAND, PLANE, Phase, Tuning, World};
 
 fn assets() -> Assets {
     match Assets::load(World::ASSETS) {
@@ -89,7 +89,7 @@ fn every_mesh_is_a_closed_solid_but_the_shadows_sheets() {
         let open = mesh.open_edges();
         assert!(open.is_empty(), "{} has open edges: {open:?}", mesh.name());
     }
-    assert_eq!((count, shadows), (25, PLANES.len()));
+    assert_eq!((count, shadows), (26, PLANES.len()));
 }
 
 #[test]
@@ -115,7 +115,13 @@ fn what_casts_a_planes_shadow_is_inside_the_plane_and_has_few_faces() {
 
 #[test]
 fn each_plane_sits_in_its_box_with_its_hook_and_its_propeller() {
-    assert_eq!((BIPLANE.size, BIPLANE.hook), (PLANE_SIZE, HOOK));
+    // Every plane a run names is one of these, so none falls back to the
+    // biplane, and each round flies the one it names.
+    let tuning = Tuning::default();
+    for (round, name) in (1..).zip(&tuning.run) {
+        assert!(PLANES.iter().any(|plane| plane.name == name), "{name}");
+        assert_eq!(tuning.plane(round).0.name, name);
+    }
     let assets = assets();
     for plane in PLANES {
         let mesh = assets.mesh(plane.name).expect(plane.name);

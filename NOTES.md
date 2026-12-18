@@ -22,6 +22,11 @@ v0.3, dated today, and commits nothing. -->
 - A shop: the computer by the red button opens a list while the deck waits. Choose with up and down, buy with {a} from what the run has earned, close with {b}.
 - What you buy is flown in. A supply helicopter brings a crate on its line, sets it on the yellow square on the deck, and the crate opens to what you bought.
 - Anchors, a light one and a heavy one. Stick a plunger in one, tie it across to the plane, and the plane drags the anchor down the deck instead of you. A lost run takes them away.
+- Each round brings a new plane. Round 2 is a yellow prop trainer, too heavy to stop with your body alone, and round 3 a navy prop fighter that comes in fast. Each pays more than the last, and the fighter comes back for every round after.
+- Rings along the deck's edges and across the stern: shoot a plunger into one and it clips on for good. Tie it across to the plane's landing hook, which the reticle names, and the line holds whatever the plane does.
+- A plunger stuck on the deck or the plane's body holds by suction alone: pull too hard on it and it pops off. Anchors, rings and the hook never let go.
+- Towed along faster than you can run, you go over and are dragged, however gently the line came taut.
+- The crew starts further from the middle of the deck, clear of the wider planes' wings.
 - Pulse grenades. Walk over one to pick it up, throw it with {throw}, and when its fuse runs out it shoves everything near it: the plane, the anchors, the crate and the crew, who it knocks flat.
 
 ## Interface

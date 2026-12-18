@@ -1,7 +1,8 @@
-//! The carrier's island and what a crew fits a ship with (docs/design.md,
-//! "Ships"): a winch post, a mounted harpoon and a ramp.
+//! The carrier's island, the rings set in its deck that lines are tied to,
+//! and what a crew fits a ship with (docs/design.md, "Ships"): a winch post, a
+//! mounted harpoon and a ramp.
 
-use crate::build::{P, Solid, cabin, hull, round};
+use crate::build::{P, Solid, cabin, hull, round, turned};
 
 pub fn island() -> Solid {
     let mut s = Solid::new(
@@ -78,6 +79,30 @@ pub fn bollard() -> Solid {
     s
 }
 
+pub fn deck_ring() -> Solid {
+    let mut s = Solid::new(
+        "deck_ring",
+        "A ring set in the deck by its edge that lines are tied to, 10 long and\n\
+         8 tall on a plate 6 across: its origin on the deck under its middle,\n\
+         its eye looking across the deck, along y.",
+    );
+    // The plate bolted to the deck, the lug on it, and the ring standing up
+    // from the lug.
+    s.block([0.0, 0.0, 0.5], [10.0, 6.0, 1.0], 'c');
+    s.block([0.0, 0.0, 1.5], [3.2, 2.4, 1.2], 'b');
+    let ring: Vec<Vec<P>> = (0..8)
+        .map(|side| {
+            let square: Vec<P> = vec![[2.6, -0.9, 0.0], [4.0, -0.9, 0.0], [4.0, 0.9, 0.0], [2.6, 0.9, 0.0]];
+            turned(&square, 1, side as f32 / 8.0)
+                .iter()
+                .map(|p| [p[0], p[1], p[2] + 4.3])
+                .collect()
+        })
+        .collect();
+    s.hoop(&ring, 'h');
+    s
+}
+
 pub fn harpoon_base() -> Solid {
     let mut s = Solid::new(
         "harpoon_base",
@@ -131,10 +156,10 @@ pub fn ramp() -> Solid {
     s
 }
 
-pub const ABOUT: &str = "The carrier's island and its radar, and what a crew fits a ship with: a\n\
-    winch post, a mounted harpoon and a ramp, each a solid of a scene (the\n\
-    engine's guide, \"Scenes\").";
+pub const ABOUT: &str = "The carrier's island and its radar, a ring set in its deck, and what a crew\n\
+    fits a ship with: a winch post, a mounted harpoon and a ramp, each a solid\n\
+    of a scene (the engine's guide, \"Scenes\").";
 
 pub fn solids() -> Vec<Solid> {
-    vec![island(), radar(), bollard(), harpoon_base(), harpoon(), ramp()]
+    vec![island(), radar(), bollard(), deck_ring(), harpoon_base(), harpoon(), ramp()]
 }

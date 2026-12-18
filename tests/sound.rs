@@ -181,7 +181,7 @@ fn a_still_deck_is_the_sea_and_nothing_else() {
 #[test]
 fn the_engine_comes_up_from_astern_on_the_side_the_plane_is_seen() {
     let tuning = Tuning::at_once();
-    let (first, last) = (tuning.prep_frames + 5, tuning.prep_frames + tuning.approach_frames() - 5);
+    let (first, last) = (tuning.prep_frames + 5, tuning.prep_frames + tuning.approach_frames(1) - 5);
     let mut levels = Vec::new();
     let (world, _) = play(&format!("wait:{last}"), |world| {
         if world.frame >= first {

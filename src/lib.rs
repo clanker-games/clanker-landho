@@ -67,6 +67,8 @@ use engine::prelude::*;
 use physics::prelude::*;
 use serde::{Deserialize, Serialize};
 
+use crate::models::PlaneModel;
+
 pub use button::{BUTTON_AT, BUTTON_SIZE};
 pub use ragdoll::{Gait, Pose, Ragdoll};
 pub use grenade::Blast;
@@ -136,6 +138,65 @@ pub const SLING: u32 = 5;
 /// pockets, and their ids.
 pub const GOODS: u32 = 24;
 pub const GOOD_IDS: Range<u32> = 200..200 + GOODS;
+
+/// What the helicopter's pilot calls as `model` shows on the horizon, deadpan.
+pub fn call(model: &PlaneModel) -> &'static str {
+    match model.name {
+        "trainer" => "INCOMING: PROP TRAINER. A STUDENT.",
+        "fighter" => "INCOMING: PROP FIGHTER. IN A HURRY.",
+        _ => "INCOMING: BIPLANE. ROUTINE.",
+    }
+}
+
+/// The rings set in the deck along each side and across the stern, which
+/// lines are tied to: a plunger that meets one clips on and never pops off,
+/// as one in an anchor does. Each is a fixed body, from where it stands on
+/// the deck. None beside the island, and none in the plane's path. A line
+/// from a ring on a side to the plane's hook swings the plane toward that
+/// side; one from the stern pulls it back down the deck.
+pub const RING_SPOTS: [Vec3; 21] = [
+    vec3(RING_STERN, -110.0, 0.0),
+    vec3(RING_STERN, -50.0, 0.0),
+    vec3(RING_STERN, 50.0, 0.0),
+    vec3(RING_STERN, 110.0, 0.0),
+    vec3(100.0, -RING_Y, 0.0),
+    vec3(225.0, -RING_Y, 0.0),
+    vec3(350.0, -RING_Y, 0.0),
+    vec3(475.0, -RING_Y, 0.0),
+    vec3(600.0, -RING_Y, 0.0),
+    vec3(725.0, -RING_Y, 0.0),
+    vec3(850.0, -RING_Y, 0.0),
+    vec3(975.0, -RING_Y, 0.0),
+    vec3(1100.0, -RING_Y, 0.0),
+    vec3(100.0, RING_Y, 0.0),
+    vec3(225.0, RING_Y, 0.0),
+    vec3(350.0, RING_Y, 0.0),
+    vec3(475.0, RING_Y, 0.0),
+    vec3(600.0, RING_Y, 0.0),
+    vec3(850.0, RING_Y, 0.0),
+    vec3(975.0, RING_Y, 0.0),
+    vec3(1100.0, RING_Y, 0.0),
+];
+/// How far each side's row of rings is from the middle line, just inside the
+/// deck's edge at 160 and outside the painted line at 150.
+pub const RING_Y: f32 = 155.0;
+/// How far the row across the stern is from the stern's edge at 0.
+pub const RING_STERN: f32 = 6.0;
+/// A ring's body, a box round its plate and its eye.
+pub const RING_SIZE: Vec3 = vec3(10.0, 6.0, 8.3);
+pub const RING_IDS: Range<u32> = 20..20 + RING_SPOTS.len() as u32;
+
+/// Whether a body is a ring in the deck.
+pub fn is_ring(id: u32) -> bool {
+    RING_IDS.contains(&id)
+}
+
+/// Each ring's id, where it stands, and the turn of its length about the
+/// up axis: along the edge it stands by.
+pub fn rings() -> impl Iterator<Item = (u32, Vec3, f32)> {
+    let turn = |at: Vec3| if at.x <= RING_STERN { PI / 2.0 } else { 0.0 };
+    RING_IDS.zip(RING_SPOTS).map(move |(id, at)| (id, at, turn(at)))
+}
 
 /// Whether a body is the plane's: its box or its wings.
 pub fn is_plane(id: u32) -> bool {
@@ -284,38 +345,43 @@ pub const SEA_LEVEL: f32 = -80.0;
 /// A player, a capsule on its end, where each seat starts, and the way they
 /// face then: toward the stern, where the plane comes from. The first seat
 /// stands where a crew of one stands; the others beside the plane's path, on
-/// both sides of it, a little up and down the deck.
+/// both sides of it, a little up and down the deck. Every spot is clear of
+/// the widest plane's wings, the fighter's, 56 from the middle line, so no
+/// one who waits at their start is knocked flat by one rolling past.
 pub const PLAYER_RADIUS: f32 = 5.0;
 pub const PLAYER_HEIGHT: f32 = 20.0;
-pub const START: Vec3 = vec3(520.0, 44.0, PLAYER_HEIGHT / 2.0);
+pub const START: Vec3 = vec3(520.0, 68.0, PLAYER_HEIGHT / 2.0);
 pub const SPOTS: [Vec3; SEATS] = [
     START,
-    vec3(520.0, -44.0, PLAYER_HEIGHT / 2.0),
-    vec3(600.0, 52.0, PLAYER_HEIGHT / 2.0),
-    vec3(600.0, -52.0, PLAYER_HEIGHT / 2.0),
-    vec3(440.0, 52.0, PLAYER_HEIGHT / 2.0),
-    vec3(440.0, -52.0, PLAYER_HEIGHT / 2.0),
+    vec3(520.0, -68.0, PLAYER_HEIGHT / 2.0),
+    vec3(600.0, 76.0, PLAYER_HEIGHT / 2.0),
+    vec3(600.0, -76.0, PLAYER_HEIGHT / 2.0),
+    vec3(440.0, 76.0, PLAYER_HEIGHT / 2.0),
+    vec3(440.0, -76.0, PLAYER_HEIGHT / 2.0),
 ];
 pub const START_HEADING: f32 = PI;
 pub const START_TILT: f32 = 0.1;
 /// The head, which the camera turns about, above the capsule's middle.
 pub const EYE: f32 = 8.0;
 
-/// The plane: one box, where its hook is from its middle, and where its
-/// middle is as it touches down.
-pub const PLANE_SIZE: Vec3 = models::BIPLANE.size;
-pub const HOOK: Vec3 = models::BIPLANE.hook;
 /// The wings scraping the deck when the plane tips.
 pub const WING_FRICTION: f32 = 0.5;
 
-/// The body of the plane's wings, from the middle of its box.
-fn wings_shape() -> Shape3 {
+/// The body of a plane's wings, from the middle of its box.
+fn wings_shape(model: &PlaneModel) -> Shape3 {
     Shape3::Hull {
-        points: models::BIPLANE.wing_points(),
+        points: model.wing_points(),
     }
 }
 
-pub const TOUCHDOWN: Vec3 = vec3(60.0, 0.0, PLANE_SIZE.z / 2.0);
+/// Where along the deck a plane's middle is as it touches down; its height is
+/// half its box's, so its wheels are on the deck.
+pub const TOUCHDOWN_X: f32 = 60.0;
+
+/// Where `model`'s middle is as it touches down.
+pub fn touchdown(model: &PlaneModel) -> Vec3 {
+    vec3(TOUCHDOWN_X, 0.0, model.size.z / 2.0)
+}
 
 /// The starts `start` of `tuning.toml` may name: the deck, where a run waits
 /// for a player to press the button by the island ([`button`]); a run from
@@ -356,6 +422,7 @@ pub const THROW: Act = Act::of(<World as Game>::ACTIONS, "throw");
 #[serde(deny_unknown_fields)]
 pub struct Tuning {
     pub start: String,
+    pub run: Vec<String>,
     pub gravity: f32,
     pub walk_speed: f32,
     pub walk_strength: f32,
@@ -386,9 +453,12 @@ pub struct Tuning {
     pub limp_hold: u32,
     pub limp_frames: u32,
     pub yank_speed: f32,
+    pub tow_fall_speed: f32,
+    pub tow_fall_frames: u32,
+    pub plunger_hold: f32,
+    pub plunger_hold_frames: u32,
+    pub hook_catch: f32,
     pub knock_speed: f32,
-    pub plane_mass: f32,
-    pub landing_speed: f32,
     pub plane_friction: f32,
     pub wing_density: f32,
     pub deck_friction: f32,
@@ -400,7 +470,6 @@ pub struct Tuning {
     pub stop_frames: u32,
     pub catch_frames: u32,
     pub results_frames: u32,
-    pub plane_value: u32,
     pub jolt_free: f32,
     pub jolt_cost: f32,
     pub airframe: f32,
@@ -439,6 +508,22 @@ pub struct Tuning {
     pub pulse_reach: f32,
     pub pulse_push: f32,
     pub pulse_fling: f32,
+    pub biplane: PlaneTuning,
+    pub trainer: PlaneTuning,
+    pub fighter: PlaneTuning,
+}
+
+/// The numbers of one kind of plane, a table of `tuning.toml` named for its
+/// model.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlaneTuning {
+    /// Its mass, in players, for each player of the crew.
+    pub mass: f32,
+    /// Units a second along the deck as it touches down, and along its glide.
+    pub speed: f32,
+    /// What it pays caught with no damage.
+    pub value: u32,
 }
 
 impl Default for Tuning {
@@ -463,10 +548,29 @@ impl Tuning {
         }
     }
 
-    /// The frames the plane's approach takes, from where it shows to its
-    /// touchdown, at its landing speed.
-    pub fn approach_frames(&self) -> u32 {
-        let seconds = self.approach_distance / self.landing_speed.max(1.0);
+    /// The plane round `round` of a run flies, from 1: its model, the solid it
+    /// is drawn as and the box its body is, and its numbers. `run` names one a
+    /// round, and every round past the last flies the last again; a name that
+    /// is no plane's is the biplane, which a test holds `tuning.toml` clear of.
+    pub fn plane(&self, round: u32) -> (PlaneModel, &PlaneTuning) {
+        let index = (round.max(1) as usize - 1).min(self.run.len().saturating_sub(1));
+        let name = self.run.get(index).map_or("biplane", String::as_str);
+        let model = (models::PLANES.iter())
+            .find(|model| model.name == name)
+            .copied()
+            .unwrap_or(models::BIPLANE);
+        let numbers = match model.name {
+            "trainer" => &self.trainer,
+            "fighter" => &self.fighter,
+            _ => &self.biplane,
+        };
+        (model, numbers)
+    }
+
+    /// The frames round `round`'s approach takes, from where its plane shows
+    /// to its touchdown, at its landing speed.
+    pub fn approach_frames(&self, round: u32) -> u32 {
+        let seconds = self.approach_distance / self.plane(round).1.speed.max(1.0);
         ((seconds / DT).round() as u32).max(1)
     }
 }
@@ -534,6 +638,7 @@ pub struct Done {
     pub shot: bool,
     pub stuck: bool,
     pub tied_across: bool,
+    pub popped: bool,
     pub caught: bool,
     pub lost: bool,
     pub started: bool,
@@ -584,6 +689,10 @@ pub enum Event {
     TiedAcross { seat: u32, from: u32, to: u32 },
     /// The player dropped it, or what it stuck to is gone.
     Dropped { seat: u32 },
+    /// A line held by a plunger's suction pulled harder than it holds and
+    /// popped off: a seat's plunger line from its player, or a line tied
+    /// across between two bodies.
+    Popped { from: u32, to: u32 },
     /// The player is on their feet again.
     Stood { seat: u32 },
     /// A player pressed the button by the island, and the run begins.
@@ -657,6 +766,9 @@ pub struct Member {
     pub chain: bool,
     /// The steps in a row a line has pulled more than the player holds.
     pub over: u32,
+    /// The steps in a row a line has towed the player on their feet faster
+    /// than they can run.
+    pub towed: u32,
     /// The steps the player lies limp for yet, 0 standing, and the step they
     /// last went limp at.
     pub limp: u32,
@@ -697,6 +809,7 @@ impl Member {
             tied_length: 0.0,
             chain: false,
             over: 0,
+            towed: 0,
             limp: 0,
             limp_at: 0,
             player_vel: Vec3::ZERO,
@@ -720,6 +833,10 @@ pub struct World {
     /// The lines tied across, by their joints' ids in [`TIE_IDS`], the oldest
     /// first. They are the crew's: no one holds them.
     pub ties: Vec<u32>,
+    /// The lines held by a plunger's suction that pull harder than it holds,
+    /// each joint's id and the steps in a row it has, in the order they are
+    /// read: a tie across by its place in `ties`, then each seat's plunger.
+    pub strain: Vec<(u32, u32)>,
     pub phase: Phase,
     /// Steps since the phase began.
     pub phase_frames: u32,
@@ -765,12 +882,13 @@ fn new_player(tuning: &Tuning, pos: Vec3) -> NewBody3 {
     .upright()
 }
 
-/// Where the plane flies on its approach, `frame` steps in: down a straight
-/// line from behind and above the stern to its touchdown.
-pub fn glide(tuning: &Tuning, frame: u32) -> Vec3 {
-    let share = (frame as f32 / tuning.approach_frames() as f32).min(1.0);
-    let from = TOUCHDOWN + vec3(-tuning.approach_distance, 0.0, tuning.approach_height);
-    from + (TOUCHDOWN - from) * share
+/// Where round `round`'s plane flies on its approach, `frame` steps in: down a
+/// straight line from behind and above the stern to its touchdown.
+pub fn glide(tuning: &Tuning, round: u32, frame: u32) -> Vec3 {
+    let share = (frame as f32 / tuning.approach_frames(round) as f32).min(1.0);
+    let at = touchdown(&tuning.plane(round).0);
+    let from = at + vec3(-tuning.approach_distance, 0.0, tuning.approach_height);
+    from + (at - from) * share
 }
 
 /// The id a part of seat `seat`'s figure is tagged with: the player's body for
@@ -858,6 +976,13 @@ impl World {
         );
         physics.add(BUTTON, button::button_body(0.5));
         physics.add(COMPUTER, shop::computer_body(0.5));
+        for (id, at, turn) in rings() {
+            let middle = at + vec3(0.0, 0.0, RING_SIZE.z / 2.0);
+            let ring = NewBody3::fixed(Shape3::Box { size: RING_SIZE }, middle)
+                .turn(Turn3::about_z(turn))
+                .friction(0.5);
+            physics.add(id, ring);
+        }
         physics.add(PLAYER, new_player(tuning, START));
         physics
     }
@@ -964,6 +1089,7 @@ impl World {
             SUPPLY => "HELICOPTER",
             CRATE => "CRATE",
             PLANE | WINGS => "PLANE",
+            id if is_ring(id) => "RING",
             id if is_plunger(id) => "PLUNGER",
             id if is_link(id) => "CHAIN",
             id if is_player(id) => "CREW",
@@ -975,7 +1101,7 @@ impl World {
     /// Where the plane's hook is now.
     pub fn hook(&self) -> Option<Vec3> {
         let plane = self.plane()?;
-        Some(plane.pos + plane.turn.apply(HOOK))
+        Some(plane.pos + plane.turn.apply(self.flying().0.hook))
     }
 
     /// Whether the plane's hook is near enough, coming in or on the deck, for
@@ -1309,6 +1435,76 @@ impl World {
         self.crew[seat].plunger = Plunger::Held;
     }
 
+    /// Whether a line's end on body `id` holds whatever pulls it: a ring in
+    /// the deck or an anchor, which a plunger clips onto, or the world. Any
+    /// other is held by the plunger's suction alone, but for the plane's
+    /// hook ([`World::on_the_hook`]).
+    pub fn holds(&self, id: Option<u32>) -> bool {
+        id.is_none_or(|id| is_ring(id) || self.is_anchor(id))
+    }
+
+    /// Whether a line's end at `at` on body `id` holds: on a ring, an
+    /// anchor, or the plane's hook.
+    pub fn holds_at(&self, id: Option<u32>, at: Vec3) -> bool {
+        self.holds(id) || (id.is_some_and(is_plane) && self.on_the_hook(at))
+    }
+
+    /// Whether a place on the plane is within `hook_catch` of its landing
+    /// hook, where a plunger or a line's end clips onto the hook.
+    pub fn on_the_hook(&self, at: Vec3) -> bool {
+        self.hook().is_some_and(|hook| (hook - at).length() <= self.tuning.hook_catch)
+    }
+
+    /// After the step: a line held at an end by a plunger's suction, on the
+    /// deck, the plane's body, a teammate or anything but a ring, an anchor
+    /// or the plane's hook, that
+    /// pulls harder than `plunger_hold` players' weight for
+    /// `plunger_hold_frames` steps in a row pops off. A line snapping taut is
+    /// a jolt that a joint's pull mostly misses, so it is the pull that
+    /// follows that pops it. A seat's plunger line
+    /// goes back in the gun, and a line tied across is gone. A player's own
+    /// end of their line is the gun in their hands, which does not pop.
+    fn pop_strained(&mut self, seats: &[usize], events: &mut Vec<Event>) {
+        let most = self.tuning.plunger_hold * self.weight();
+        let mut lines: Vec<(u32, Option<usize>)> = self.ties.iter().map(|id| (*id, None)).collect();
+        for &seat in seats {
+            if self.crew[seat].plunger.stuck_to().is_some() {
+                lines.push((plunger_line_id(seat), Some(seat)));
+            }
+        }
+        let before = std::mem::take(&mut self.strain);
+        let mut popped = Vec::new();
+        for (id, seat) in lines {
+            let Some(joint) = self.physics.joint(id) else {
+                continue;
+            };
+            let suction = match seat {
+                Some(_) => !self.holds_at(joint.b, joint.to),
+                None => !self.holds_at(Some(joint.a), joint.from) || !self.holds_at(joint.b, joint.to),
+            };
+            if !suction || joint.pull <= most {
+                continue;
+            }
+            let over = before.iter().find(|(was, _)| *was == id).map_or(0, |(_, over)| *over) + 1;
+            if over >= self.tuning.plunger_hold_frames {
+                popped.push((id, seat, joint.a, joint.b.unwrap_or(DECK)));
+            } else {
+                self.strain.push((id, over));
+            }
+        }
+        for (id, seat, from, to) in popped {
+            match seat {
+                Some(seat) => self.drop_plunger(seat),
+                None => {
+                    self.physics.unjoin(id);
+                    self.ties.retain(|tie| *tie != id);
+                }
+            }
+            self.done.popped = true;
+            events.push(Event::Popped { from, to });
+        }
+    }
+
     /// Seat `seat`'s line's other end, in flight, meets body `other`: the line
     /// leaves the player and ties where the plunger is stuck to where the end
     /// is, a little slack in it, and the gun has a new plunger. Not to the
@@ -1329,6 +1525,11 @@ impl World {
             return false;
         }
         let (anchor, at) = (line.to, tail.pos);
+        // Met by the plane's hook, it clips onto the hook itself.
+        let at = match self.hook() {
+            Some(hook) if is_plane(other) && self.on_the_hook(at) => hook,
+            _ => at,
+        };
         let length = ((at - anchor).length() + self.tuning.plunger_slack).max(1.0);
         if self.ties.len() >= TIES as usize {
             let oldest = self.ties.remove(0);
@@ -1455,8 +1656,14 @@ impl World {
         self.crew[seat].chain = true;
     }
 
-    /// Seat `seat`'s chain gone, with its joints.
+    /// Seat `seat`'s chain gone, with its joints, and any plunger stuck to
+    /// one of its links back in its gun, as one is whose body is gone.
     fn remove_chain(&mut self, seat: usize) {
+        for other in 0..SEATS {
+            if self.crew[other].plunger.stuck_to().is_some_and(|to| link_ids(seat).contains(&to)) {
+                self.drop_plunger(other);
+            }
+        }
         for id in link_ids(seat) {
             self.physics.remove(id);
         }
@@ -1509,6 +1716,7 @@ impl World {
         member.limp = limp;
         member.limp_at = frame;
         member.over = 0;
+        member.towed = 0;
         self.done.limp = true;
     }
 
@@ -1521,6 +1729,7 @@ impl World {
         self.physics.set_upright(id, true);
         self.crew[seat].limp = 0;
         self.crew[seat].over = 0;
+        self.crew[seat].towed = 0;
     }
 
     /// A hard hit by the plane, by an anchor it drags or by the supply crate
@@ -1549,10 +1758,10 @@ impl World {
         }
     }
 
-    /// Whether a line on seat `seat` pulls more than they hold, lasting, or
+    /// Whether a line on seat `seat` pulls more than they hold, lasting,
     /// yanks them, a change of their speed in one step that a joint's pull
-    /// mostly does not read: they then lie limp, and after a while stand
-    /// where they lie.
+    /// mostly does not read, or tows them faster than they can run: they then
+    /// lie limp, and after a while stand where they lie.
     fn hold_or_fall(&mut self, seat: usize, events: &mut Vec<Event>) {
         let who = seat as u32;
         if self.crew[seat].rescuing() {
@@ -1571,9 +1780,14 @@ impl World {
         let yank = (self.player(seat).vel - self.crew[seat].player_vel).length();
         let on_a_line = self.lines_on(player_id(seat)).next().is_some();
         let yanked = on_a_line && yank > self.tuning.yank_speed;
+        // No one runs as fast as a plane: a line that tows a player along the
+        // deck faster than they can run takes them off their feet, however
+        // gently it came taut.
+        let towed = on_a_line && self.player(seat).vel.ground().length() > self.tuning.tow_fall_speed;
         let member = &mut self.crew[seat];
         member.over = if pulled { member.over + 1 } else { 0 };
-        if member.over >= self.tuning.limp_hold || yanked {
+        member.towed = if towed { member.towed + 1 } else { 0 };
+        if member.over >= self.tuning.limp_hold || yanked || member.towed >= self.tuning.tow_fall_frames {
             self.go_limp(seat);
             events.push(Event::Limp { seat: who });
         }
@@ -1672,13 +1886,15 @@ impl World {
         self.remove_plane();
         let crew = self.crew_size().max(1) as f32;
         let player = self.weight() / self.tuning.gravity.max(f32::MIN_POSITIVE);
-        let volume = PLANE_SIZE.x * PLANE_SIZE.y * PLANE_SIZE.z;
-        let mass = self.tuning.plane_mass * crew * player.max(1.0);
+        let (model, numbers) = self.flying();
+        let (size, at) = (model.size, touchdown(&model));
+        let volume = size.x * size.y * size.z;
+        let mass = numbers.mass * crew * player.max(1.0);
         let density = (mass / volume).max(f32::MIN_POSITIVE);
-        let vel = vec3(self.tuning.landing_speed, 0.0, 0.0);
+        let vel = vec3(numbers.speed, 0.0, 0.0);
         // The wings take their share of the plane's mass, so the two weigh
         // what the box weighed alone.
-        let wings = NewBody3::dynamic(wings_shape(), TOUCHDOWN)
+        let wings = NewBody3::dynamic(wings_shape(&model), at)
             .density((density * self.tuning.wing_density).max(f32::MIN_POSITIVE))
             .friction(WING_FRICTION)
             .velocity(vel)
@@ -1686,7 +1902,7 @@ impl World {
         self.physics.add(WINGS, wings);
         let rest = mass - self.physics.mass(WINGS).unwrap_or(0.0);
         let density = (rest / volume).max(f32::MIN_POSITIVE);
-        let plane = NewBody3::dynamic(Shape3::Box { size: PLANE_SIZE }, TOUCHDOWN)
+        let plane = NewBody3::dynamic(Shape3::Box { size }, at)
             .density(density)
             .friction(self.tuning.plane_friction)
             .velocity(vel)
@@ -1706,6 +1922,11 @@ impl World {
     fn remove_plane(&mut self) {
         self.physics.remove(WINGS);
         self.physics.remove(PLANE);
+    }
+
+    /// The plane this round flies: its model and its numbers.
+    pub fn flying(&self) -> (PlaneModel, &PlaneTuning) {
+        self.tuning.plane(self.round)
     }
 
     /// The plane's mass, its box's and its wings', while it is a body the
@@ -1768,7 +1989,7 @@ impl World {
         if self.still >= tuning.stop_frames || (on_deck && self.phase_frames >= tuning.catch_frames)
         {
             let share = 1.0 - self.damage;
-            let paid = (tuning.plane_value as f32 * share).round() as u32;
+            let paid = (tuning.plane(self.round).1.value as f32 * share).round() as u32;
             self.money += paid;
             self.done.caught = true;
             self.outcome = Some(Outcome {
@@ -1831,23 +2052,22 @@ impl World {
             Phase::Waiting => {}
             Phase::Prep => {
                 if self.phase_frames >= self.tuning.prep_frames {
-                    let at = glide(&self.tuning, 0);
-                    self.physics.add(
-                        PLANE,
-                        NewBody3::moving(Shape3::Box { size: PLANE_SIZE }, at),
-                    );
-                    self.physics.add(WINGS, NewBody3::moving(wings_shape(), at));
+                    let model = self.flying().0;
+                    let at = glide(&self.tuning, self.round, 0);
+                    let size = model.size;
+                    self.physics.add(PLANE, NewBody3::moving(Shape3::Box { size }, at));
+                    self.physics.add(WINGS, NewBody3::moving(wings_shape(&model), at));
                     self.enter(Phase::Approach);
                     events.push(Event::Incoming { round: self.round });
                 }
             }
             Phase::Approach => {
-                if self.phase_frames >= self.tuning.approach_frames() {
+                if self.phase_frames >= self.tuning.approach_frames(self.round) {
                     self.touch_down();
                     self.enter(Phase::Catch);
                     events.push(Event::Touchdown);
                 } else {
-                    let at = glide(&self.tuning, self.phase_frames);
+                    let at = glide(&self.tuning, self.round, self.phase_frames);
                     self.physics.move_to(PLANE, at, Turn3::NONE);
                     self.physics.move_to(WINGS, at, Turn3::NONE);
                 }
@@ -1905,7 +2125,7 @@ impl World {
             )),
             (Phase::Waiting, _) => Some("PRESS THE BUTTON BY THE ISLAND".to_string()),
             (Phase::Prep, _) => Some(format!("ROUND {}. STAND BY.", self.round)),
-            (Phase::Approach, _) => Some("INCOMING: BIPLANE. ROUTINE.".to_string()),
+            (Phase::Approach, _) => Some(call(&self.flying().0).to_string()),
             (Phase::Results, Some(outcome)) if outcome.caught => Some(format!(
                 "CAUGHT. DAMAGE {}%. PAID ${}",
                 (outcome.damage * 100.0).round() as u32,
@@ -1952,7 +2172,11 @@ impl World {
             d.rect(across, ink).tag("reticle", 1);
             d.rect(down, ink).tag("reticle", 1);
         }
-        let name = self.name(hit.body);
+        let name = if is_plane(hit.body) && self.on_the_hook(hit.at) {
+            "HOOK"
+        } else {
+            self.name(hit.body)
+        };
         let width = name.len() as f32 * 8.0;
         d.text(vec2(middle.x - width / 2.0, middle.y + 16.0), name, ink)
             .tag("reticle", 2);
@@ -2093,6 +2317,12 @@ impl World {
             .tag("paint", side);
         }
 
+        // The rings along each edge, too small to cast a shadow worth its
+        // cost.
+        for (id, at, turn) in rings() {
+            d.solid("deck_ring", at).turn(turn).no_shadow().tag("ring", id);
+        }
+
         // The plane, its propeller turning while it flies or rolls.
         if let Some(plane) = self.plane() {
             let turning = self.phase == Phase::Approach
@@ -2102,7 +2332,7 @@ impl World {
             } else {
                 0.0
             };
-            models::draw_plane(d, &models::BIPLANE, plane.pos, plane.turn, spin, PLANE);
+            models::draw_plane(d, &self.flying().0, plane.pos, plane.turn, spin, PLANE);
         }
         if self.hangar() {
             hangar::draw(d, self.frame);
@@ -2114,7 +2344,12 @@ impl World {
             // other end in flight: each a cup that faces the way it flies, or
             // along its line from the player once it is stuck.
             let line = self.physics.joint(plunger_line_id(crew));
+            let stuck_to = self.crew[crew].plunger.stuck_to();
+            let clipped = stuck_to.is_some() && line.is_some_and(|line| self.holds_at(stuck_to, line.to));
             for id in [plunger_id(crew), tail_id(crew)] {
+                if id == plunger_id(crew) && clipped {
+                    continue;
+                }
                 if let Some(plunger) = self.physics.body(id) {
                     let toward = match line {
                         Some(line) if id == plunger_id(crew) => line.to - line.from,
@@ -2127,12 +2362,17 @@ impl World {
                 draw_line(d, line.from, line.to, "plunger_line", line.id);
             }
         }
-        // Each line tied across, a plunger at each end facing what it holds.
+        // Each line tied across, a plunger at each end facing what it holds,
+        // and none at an end clipped onto a ring, an anchor or the hook.
         for tie in self.tie_lines() {
             draw_line(d, tie.from, tie.to, "tie", tie.id);
             let along = tie.to - tie.from;
-            models::draw_plunger(d, tie.from, along * -1.0, "tie", tie.id);
-            models::draw_plunger(d, tie.to, along, "tie", tie.id);
+            if !self.holds_at(Some(tie.a), tie.from) {
+                models::draw_plunger(d, tie.from, along * -1.0, "tie", tie.id);
+            }
+            if !self.holds_at(tie.b, tie.to) {
+                models::draw_plunger(d, tie.to, along, "tie", tie.id);
+            }
         }
 
         // The chains, each link as its body lies, a seat's links as long as
@@ -2377,6 +2617,7 @@ impl Game for World {
             frame: 0,
             crew,
             ties: Vec::new(),
+            strain: Vec::new(),
             phase,
             phase_frames: 0,
             plane_vel: Vec3::ZERO,
@@ -2432,6 +2673,7 @@ impl Game for World {
         }
         let physics = &self.physics;
         self.ties.retain(|id| physics.joint(*id).is_some());
+        self.pop_strained(&seats, events);
         for &seat in &seats {
             self.knocks(seat, &hits, events);
         }
@@ -2555,6 +2797,7 @@ impl Game for World {
         goals.reach("shot", self.done.shot);
         goals.reach("stuck", self.done.stuck);
         goals.reach("tied_across", self.done.tied_across);
+        goals.reach("popped", self.done.popped);
         goals.reach("caught", self.done.caught);
         goals.reach("lost", self.done.lost);
         goals.reach("started", self.done.started);

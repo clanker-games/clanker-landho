@@ -125,7 +125,7 @@ fn the_round_goes_prep_approach_catch_results_and_on_to_the_next() {
     let touchdown = first(&events, |event| matches!(event, Event::Touchdown)).map(|(f, _)| *f);
     assert_eq!(
         touchdown,
-        Some(tuning.prep_frames + tuning.approach_frames())
+        Some(tuning.prep_frames + tuning.approach_frames(1))
     );
     assert!(incoming.len() >= 2, "no second plane: {events:?}");
     assert!(world.round >= 2);
@@ -186,7 +186,7 @@ fn a_wing_knocks_flat_a_player_who_stands_clear_of_the_planes_body() {
     // passes them by, and the wing does not.
     let mut world = World::new(1, Tuning::at_once());
     let start = landho::START;
-    let beside = landho::PLANE_SIZE.y / 2.0 + landho::PLAYER_RADIUS + 9.0;
+    let beside = landho::models::BIPLANE.size.y / 2.0 + landho::PLAYER_RADIUS + 9.0;
     world
         .physics
         .place(landho::PLAYER, vec3(start.x, beside, start.z), Turn3::NONE);
@@ -210,7 +210,7 @@ fn a_wing_knocks_flat_a_player_who_stands_clear_of_the_planes_body() {
         panic!("never knocked: {events:?}");
     };
     // Knocked from further off the plane's middle line than its box reaches.
-    let reach = landho::PLANE_SIZE.y / 2.0 + landho::PLAYER_RADIUS;
+    let reach = landho::models::BIPLANE.size.y / 2.0 + landho::PLAYER_RADIUS;
     assert!(gap > reach, "knocked {gap} from the middle line, in the box's reach of {reach}");
 }
 

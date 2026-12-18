@@ -73,7 +73,7 @@ fn alone_the_other_seats_have_no_one_on_the_deck() {
 #[test]
 fn two_players_come_on_in_prep_and_the_plane_is_as_heavy_as_both() {
     let tuning = Tuning::at_once();
-    let touchdown = tuning.prep_frames + tuning.approach_frames() + 1;
+    let touchdown = tuning.prep_frames + tuning.approach_frames(1) + 1;
     let mut pair = World::new(1, tuning.clone());
     let events = fly(&mut pair, touchdown, |_| seats(2));
     assert_eq!(at(&events, &Event::Joined { seat: 1 }), Some(1), "{events:?}");
@@ -91,7 +91,7 @@ fn two_players_come_on_in_prep_and_the_plane_is_as_heavy_as_both() {
 #[test]
 fn a_player_who_joins_during_a_catch_watches_until_the_next_round() {
     let tuning = Tuning::at_once();
-    let comes = tuning.prep_frames + tuning.approach_frames() + 10;
+    let comes = tuning.prep_frames + tuning.approach_frames(1) + 10;
     let mut world = World::new(1, tuning);
     let mut events = fly(&mut world, comes + 20, |world| {
         seats(if world.frame + 1 >= comes { 2 } else { 1 })
@@ -153,7 +153,7 @@ fn a_teammate_shot_and_tied_across_to_the_plane_is_braking_equipment() {
     assert!(has(&events, &Event::Stuck { seat: 1, to: PLAYER }), "{events:?}");
 
     // Then ties the line across to the plane as it rolls up the deck.
-    let tie_at = tuning.prep_frames + tuning.approach_frames() + 60;
+    let tie_at = tuning.prep_frames + tuning.approach_frames(1) + 60;
     let frames = tie_at + 400 - world.frame;
     let mut most_pull = 0.0f32;
     let events = fly(&mut world, frames, |world| {

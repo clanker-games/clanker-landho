@@ -1,4 +1,5 @@
 start = "deck"           # where the game starts: "deck", the crew on the deck until someone presses the button by the island; "round", a run from its first round at once, for scripts that time a round from frame 0; or "hangar", every model stood on the deck to walk about and look at
+run = ["biplane", "trainer", "fighter"] # the plane each round of a run flies, in order, each a table below; every round past the last flies the last again
 gravity = 400.0           # units a second squared down; 16 units are a meter
 walk_speed = 70.0         # the speed the arrows walk the player toward, units a second
 walk_strength = 1.5       # the most the player pushes itself along by, as a share of its weight
@@ -29,9 +30,12 @@ limp_pull = 1.75          # what the rope carries, as a share of the player's we
 limp_hold = 6             # the frames in a row the rope must carry that
 limp_frames = 90          # the frames the player then lies limp
 yank_speed = 90.0         # a change of the tied player's speed in one step, units a second, past which they are yanked limp
+tow_fall_speed = 140.0    # a line that tows a player on their feet along the deck faster than this, units a second, takes them off their feet: no one runs as fast as a plane
+tow_fall_frames = 6       # the frames in a row it must tow them that fast
+plunger_hold = 11.0       # what a plunger's suction holds, as a share of a player's weight: a line held by one on the deck, the plane's body or anything but a ring, an anchor or the plane's hook pops off past it. A heavy anchor dragged pulls up to about 10, a plane stopped short or swung round the deck 12 to 21
+plunger_hold_frames = 3   # the frames in a row a line must pull that hard
+hook_catch = 14.0         # how near the plane's landing hook a plunger or a line's other end must meet the plane to clip onto the hook, which holds as a ring does
 knock_speed = 80.0        # a hit by the plane at least this fast knocks the player flat
-plane_mass = 10.0         # the plane's mass, in players, for each player of the crew
-landing_speed = 200.0     # units a second along the deck as the plane touches down
 plane_friction = 0.0      # the plane on its wheels; a touch's friction is the mean of the two bodies'
 wing_density = 0.5        # the wings' density, a share of the box's; they and the box weigh plane_mass between them
 deck_friction = 0.06      # the deck
@@ -43,7 +47,6 @@ stop_speed = 6.0          # below this speed, units a second, the plane is still
 stop_frames = 45          # the frames in a row it must be still to be caught
 catch_frames = 1800       # the most frames a catch lasts
 results_frames = 240      # the frames the result shows before the next plane
-plane_value = 1000        # what a plane caught with no damage pays
 jolt_free = 60.0          # a change of the plane's speed in one step, units a second, that costs nothing
 jolt_cost = 0.004         # the damage of each unit a second past that
 airframe = 1.0            # the rope's pull on the plane, as a share of its weight, that costs nothing
@@ -82,3 +85,18 @@ grenade_fuse = 150        # the frames from a throw until it goes off
 pulse_reach = 140.0       # how far from a grenade its pulse pushes; the push falls to nothing there
 pulse_push = 700.0        # the speed, units a second, its pulse gives a thing as heavy as one player at its middle; a plane of ten players gets a tenth
 pulse_fling = 450.0       # the most speed its pulse gives any thing, however light
+
+[biplane]                 # round 1's: one player and one rope
+mass = 10.0               # its mass, in players, for each player of the crew
+speed = 200.0             # units a second along the deck as it touches down
+value = 1000              # what it pays caught with no damage
+
+[trainer]                 # round 2's: too heavy for one player alone, who is dragged off the bow with it; a light anchor tied across holds it
+mass = 28.0
+speed = 200.0
+value = 1500
+
+[fighter]                 # round 3's and every round after: faster, so a shorter approach and a light anchor run off the bow; a heavy anchor holds it
+mass = 12.0
+speed = 280.0
+value = 2000
