@@ -11,6 +11,14 @@ v0.3, dated today, and commits nothing. -->
 
 ## Gameplay
 
+## Interface
+
+## Fixes
+
+# v0.1 · 2026-12-18
+
+## Gameplay
+
 - A biplane comes in over the stern. Walk up to it, tie a rope to its hook, and hold on: it yanks you off your feet and drags you down the deck. Stop it on the deck to be paid for how little damage it took; lose three planes and the run is over.
 - The rope is a chain of links that hangs, lies on the deck and trails from the plane when you let go. Get whipped by it and you trip.
 - Lying limp, your arms, legs and head flop about as you are dragged.
@@ -28,5 +36,3 @@ v0.3, dated today, and commits nothing. -->
 - The plane is a red biplane now, where it was a red box: two wings on struts, a propeller that turns until it stops, wheels, a pilot in the cockpit and the hook under its tail.
 - The plunger is a red rubber cup on a wooden handle, and the island has a bridge with windows, a funnel, a mast and a radar that turns.
 - The ship is out under a sun: the plane, the crew, the chain and the island cast shadows on the deck, the sky pales toward the horizon and the far sea fades into it.
-
-## Fixes
