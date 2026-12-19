@@ -77,10 +77,20 @@ jobs:
         run: rustup toolchain install
 
       - uses: Swatinem/rust-cache@v2
+        id: cache
         with:
           workspaces: game -> target
           key: ${{ matrix.os }}-${{ matrix.what }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      # cargo takes a file newer than its build for a changed one. A fresh
+      # checkout makes every file of the engine new, so on a cache of this same
+      # engine commit (the key holds Cargo.toml, which pins it) the engine is
+      # dated far back, and its crates are not compiled again.
+      - name: The engine's files dated back, on a cache of its commit
+        if: steps.cache.outputs.cache-hit == 'true'
+        shell: bash
+        run: find clanker-engine -path clanker-engine/.git -prune -o -type f -exec touch -d 2000-01-01T00:00:00Z {} +
 
       - name: The version of wasm-bindgen the build uses
         if: matrix.what == 'web'
@@ -138,10 +148,20 @@ jobs:
         run: rustup toolchain install
 
       - uses: Swatinem/rust-cache@v2
+        id: cache
         with:
           workspaces: game -> target
           key: native
           save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      # cargo takes a file newer than its build for a changed one. A fresh
+      # checkout makes every file of the engine new, so on a cache of this same
+      # engine commit (the key holds Cargo.toml, which pins it) the engine is
+      # dated far back, and its crates are not compiled again.
+      - name: The engine's files dated back, on a cache of its commit
+        if: steps.cache.outputs.cache-hit == 'true'
+        shell: bash
+        run: find clanker-engine -path clanker-engine/.git -prune -o -type f -exec touch -d 2000-01-01T00:00:00Z {} +
 
       - name: Ship
         working-directory: game
