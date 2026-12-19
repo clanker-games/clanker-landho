@@ -60,6 +60,7 @@ jobs:
             exit 1
           fi
           echo "rev=$rev" >> "$GITHUB_OUTPUT"
+          echo "build=${GITHUB_SHA::7}-${rev::7}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v4
         with:
@@ -109,6 +110,11 @@ jobs:
 
       - name: Ship
         working-directory: game
+        # The name `ship` gives the player's build (A127), the game's commit and
+        # the engine's. `play` is compiled with it, so the tool is too, and
+        # `play` is compiled once and not again for the player.
+        env:
+          CLANKER_BUILD: ${{ steps.engine.outputs.build }}
         run: cargo run --release -q -p tools --bin ship -- ${{ matrix.what }}
 
       - uses: actions/upload-artifact@v4
@@ -135,6 +141,7 @@ jobs:
             exit 1
           fi
           echo "rev=$rev" >> "$GITHUB_OUTPUT"
+          echo "build=${GITHUB_SHA::7}-${rev::7}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v4
         with:
@@ -165,6 +172,11 @@ jobs:
 
       - name: Ship
         working-directory: game
+        # The name `ship` gives the player's build (A127), the game's commit and
+        # the engine's. `play` is compiled with it, so the tool is too, and
+        # `play` is compiled once and not again for the player.
+        env:
+          CLANKER_BUILD: ${{ steps.engine.outputs.build }}
         run: cargo run --release -q -p tools --bin ship -- native
 
       - uses: actions/upload-artifact@v4
