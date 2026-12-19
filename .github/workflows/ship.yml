@@ -19,11 +19,20 @@
 # [workspace.metadata.engine] rev, which `cargo ship pin` writes. That commit has
 # to be pushed to the engine's repository. If that repository is private, add a
 # secret ENGINE_TOKEN, a token that can read it.
+#
+# Each build keeps its compiled crates in GitHub's cache. A run on a tag can
+# read only a cache saved on main, so the builds also run on a push to main that
+# changes what is compiled, and only those runs save: a tag's run then finds
+# them. The tool `ship` is built in release, so the player it builds is in the
+# same target folder and compiles none of its crates a second time.
 name: ship
 
 on:
   push:
     tags: ["v*"]
+    branches: [main]
+    # Paths are not read for a tag's push.
+    paths: [Cargo.toml, Cargo.lock, rust-toolchain.toml, .cargo/**, .github/workflows/ship.yml]
   workflow_dispatch:
 
 jobs:
@@ -63,18 +72,34 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev pkg-config
 
-      - name: wasm-bindgen, the version the build uses
+      - name: The toolchain the game pins
+        working-directory: game
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: game -> target
+          key: ${{ matrix.os }}-${{ matrix.what }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: The version of wasm-bindgen the build uses
         if: matrix.what == 'web'
+        id: bindgen
         working-directory: game
         shell: bash
         run: |
-          cargo metadata --format-version 1 > /dev/null
           version=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"/\1/p')
-          cargo install wasm-bindgen-cli --version "$version" --locked
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: wasm-bindgen, built by its makers
+        if: matrix.what == 'web'
+        uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@${{ steps.bindgen.outputs.version }}
 
       - name: Ship
         working-directory: game
-        run: cargo ship ${{ matrix.what }}
+        run: cargo run --release -q -p tools --bin ship -- ${{ matrix.what }}
 
       - uses: actions/upload-artifact@v4
         with:
@@ -108,9 +133,19 @@ jobs:
           path: clanker-engine
           token: ${{ secrets.ENGINE_TOKEN || github.token }}
 
+      - name: The toolchain the game pins
+        working-directory: game
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: game -> target
+          key: native
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
       - name: Ship
         working-directory: game
-        run: cargo ship native
+        run: cargo run --release -q -p tools --bin ship -- native
 
       - uses: actions/upload-artifact@v4
         with:
