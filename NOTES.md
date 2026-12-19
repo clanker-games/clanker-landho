@@ -11,6 +11,9 @@ v0.3, dated today, and commits nothing. -->
 
 ## Gameplay
 
+- A plane that touches the island crumples a wing however slowly it comes, and pays a third less, so the bomber must be stopped short of it.
+- Parachutes, $250 at the shop: walk over one to take it, then throw it with C, or LB on a pad. It sticks to whatever it hits, the plane, a teammate or an anchor, and opens behind it once that is moving fast, dragging it to a stop. Several add up, one on a player tied to the plane brakes it through them, and each is used up at the end of the round.
+
 ## Interface
 
 ## Fixes

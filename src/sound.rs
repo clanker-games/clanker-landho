@@ -85,6 +85,11 @@ pub fn of(event: &Event, seat: u32) -> Option<&'static str> {
         Event::Threw { .. } => Some("throw"),
         Event::Pulse { .. } => Some("pulse"),
         Event::Blasted { .. } => Some("knocked"),
+        // A wing crumpled on the island is a blow, as a knock is.
+        Event::Crumpled => Some("knocked"),
+        Event::ChuteThrown { .. } => Some("throw"),
+        Event::ChuteStuck { .. } => Some("stick"),
+        Event::ChuteOpened { .. } => Some("chute_open"),
         Event::Caught { .. } => Some("paid"),
         Event::Lost => Some("plane_lost"),
         Event::RunOver { .. } => Some("run_over"),

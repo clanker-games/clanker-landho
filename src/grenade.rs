@@ -90,7 +90,7 @@ impl World {
         let at = self.player(seat).pos;
         let reach = self.tuning.pickup_reach;
         let taken: Vec<u32> = (self.goods.iter())
-            .filter(|good| good.item == Item::Grenade && good.fuse == 0)
+            .filter(|good| matches!(good.item, Item::Grenade | Item::Parachute) && good.fuse == 0)
             .filter(|good| {
                 self.physics.body(good.id).is_some_and(|body| {
                     let level = (body.pos - at).ground().length();
@@ -100,8 +100,16 @@ impl World {
             .map(|good| good.id)
             .collect();
         for id in taken {
+            let item = self
+                .goods
+                .iter()
+                .find(|good| good.id == id)
+                .map(|good| good.item);
             self.remove_good(id, events);
-            self.crew[seat].grenades += 1;
+            match item {
+                Some(Item::Parachute) => self.crew[seat].chutes += 1,
+                _ => self.crew[seat].grenades += 1,
+            }
             events.push(Event::PickedUp { seat: seat as u32 });
         }
     }
@@ -115,7 +123,9 @@ impl World {
         for good in &mut self.goods {
             if good.fuse > 0 {
                 good.fuse -= 1;
-                if good.fuse == 0 {
+                // A parachute's is its flight, after which it lies where it
+                // is; a grenade's goes off.
+                if good.fuse == 0 && good.item == Item::Grenade {
                     spent.push(good.id);
                 }
             }

@@ -141,7 +141,7 @@ impl Item {
         match self {
             Item::Anchor => Some(ANCHOR_SCALE),
             Item::HeavyAnchor => Some(HEAVY_ANCHOR_SCALE),
-            Item::Grenade => None,
+            Item::Grenade | Item::Parachute => None,
         }
     }
 }
@@ -176,6 +176,7 @@ impl World {
         self.physics.remove(id);
         let physics = &self.physics;
         self.ties.retain(|tie| physics.joint(*tie).is_some());
+        self.shed_chutes(id);
     }
 
     /// A thing the crew bought as a body at `pos`, moving at `vel`: an
@@ -208,6 +209,9 @@ impl World {
                 self.physics.remove(id);
                 self.physics.add(id, body((wanted / volume).max(f32::MIN_POSITIVE)));
             }
+            None if item == Item::Parachute => {
+                self.physics.add(id, crate::chute::pack_body(pos, vel))
+            }
             None => self.physics.add(id, crate::grenade::grenade_body(pos, vel)),
         }
         self.goods.push(Good { id, item, fuse });
@@ -230,7 +234,9 @@ impl World {
         self.orders.clear();
         for member in &mut self.crew {
             member.grenades = 0;
+            member.chutes = 0;
         }
+        self.chutes.clear();
         // A crate still slung goes before the next step, as its sling does.
         let slung = self.physics.joint(SLING).is_some();
         if self.supply.is_some() && !slung {
@@ -356,6 +362,7 @@ impl World {
             };
             let lift = match item {
                 Item::Grenade => crate::grenade::GRENADE_RADIUS,
+                Item::Parachute => crate::chute::PACK_SIZE.z / 2.0,
                 _ => 0.0,
             };
             let pos = ground + out + vec3(0.0, 0.0, lift);
@@ -513,6 +520,11 @@ impl World {
                         .scale(scale)
                         .no_shadow()
                         .tag("anchor", good.id);
+                }
+                None if good.item == Item::Parachute => {
+                    d.solid("chute_pack", body.pos)
+                        .orient(body.turn)
+                        .tag("chute_pack", good.id);
                 }
                 None => {
                     d.solid("grenade", body.pos)

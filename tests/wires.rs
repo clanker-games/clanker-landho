@@ -5,8 +5,8 @@
 
 use engine::prelude::*;
 use landho::{
-    BUTTON_AT, Event, FIRE, ISLAND, PLANE, PLAYER, Phase, Plunger, RING_IDS, RING_SPOTS, TIE, Tuning,
-    WINGS, World,
+    BUTTON_AT, Chute, Event, FIRE, ISLAND, PLANE, PLAYER, Phase, Plunger, RING_IDS, RING_SPOTS, TIE,
+    Tuning, WINGS, World,
 };
 
 /// Steps `world` for at most `frames` steps with the input `pilot` gives,
@@ -48,6 +48,12 @@ fn tuned(run: &[&str]) -> Tuning {
         wire_soft: 40.0,
         wire_payout: 260.0,
         wire_snag: 14.0,
+        island_hit: 0.35,
+        island_scrape: 0.3,
+        chute_drag: 1.8,
+        chute_speed: 200.0,
+        chute_open: 100.0,
+        chute_least: 0.25,
         ..Tuning::default()
     };
     (tuning.biplane.mass, tuning.biplane.speed, tuning.biplane.value) = (10.0, 200.0, 1000);
@@ -132,6 +138,7 @@ fn wired(tuning: Tuning, at: &[f32]) -> World {
 
 /// How a plane did against wires: its end, where it stopped, the wires it
 /// snagged and those that parted, and whether its wing hit the island.
+#[derive(Debug)]
 struct Try {
     end: Option<Event>,
     stopped: f32,
@@ -141,10 +148,28 @@ struct Try {
 }
 
 fn try_wires(tuning: Tuning, at: &[f32]) -> Try {
+    try_with(tuning, at, 0)
+}
+
+/// As [`try_wires`], with `chutes` parachutes stuck on the plane's tail as
+/// it touches down.
+fn try_with(tuning: Tuning, at: &[f32], chutes: usize) -> Try {
     let mut world = wired(tuning, at);
     let mut island = false;
     let mut stopped = 0.0;
     let events = fly(&mut world, 2400, |world| {
+        if world.phase == Phase::Catch && world.chutes.is_empty() {
+            let tail = world.flying().0.hook + vec3(0.0, 0.0, 12.0);
+            for index in 0..chutes {
+                world.chutes.push(Chute {
+                    to: PLANE,
+                    at: tail + vec3(0.0, index as f32 * 4.0, 0.0),
+                    open: false,
+                    behind: vec3(-1.0, 0.0, 0.0),
+                    pull: 0.0,
+                });
+            }
+        }
         if let Some(plane) = world.plane() {
             stopped = plane.pos.x;
         }
@@ -275,7 +300,7 @@ fn each_larger_plane_parts_one_wire_more_than_the_last_wants() {
 }
 
 #[test]
-fn the_bomber_hits_the_island_unless_five_wires_one_across_the_stern_stop_it_short() {
+fn the_bomber_is_crumpled_on_the_island_unless_five_wires_one_across_the_stern_stop_it_short() {
     // Bare, it runs into the island at speed and is wrecked or thrown off
     // the deck by it; with one wire it is caught against the island, dear.
     let bare = try_wires(tuned(&["bomber"]), &[]);
@@ -288,6 +313,18 @@ fn the_bomber_hits_the_island_unless_five_wires_one_across_the_stern_stop_it_sho
     assert!(costly(&bare.end), "{:?}", bare.end);
     let one = try_wires(tuned(&["bomber"]), &[225.0]);
     assert!(one.island && costly(&one.end), "{:?}", one.end);
+    // With three it reaches the island slowly, and is caught against it:
+    // the island is no free backstop, and a wing crumpled on it costs a
+    // third of the pay however slowly it came.
+    let three = try_wires(tuned(&["bomber"]), &[100.0, 225.0, 350.0]);
+    let Some(Event::Caught { damage, .. }) = three.end else {
+        panic!("not caught: {:?}", three.end);
+    };
+    assert!(
+        three.island && damage >= 0.35,
+        "damage {damage}, on the island {}",
+        three.island
+    );
     // Five, the first across the stern, where its hook comes down, stop it
     // short of the island, clean.
     let five = try_wires(tuned(&["bomber"]), &[6.0, 100.0, 225.0, 350.0, 475.0]);
@@ -336,4 +373,30 @@ fn what_wires_hold() {
         }
     }
     let _ = PLANE;
+}
+
+#[test]
+fn wires_and_parachutes_add_up_against_the_bomber() {
+    // Three wires and one chute leave it on the island; a second chute stops
+    // it short, and so do two wires and three chutes.
+    let three = [100.0, 225.0, 350.0];
+    let one = try_with(tuned(&["bomber"]), &three, 1);
+    assert!(one.island, "{one:?}");
+    let two = try_with(tuned(&["bomber"]), &three, 2);
+    assert!(
+        !two.island && matches!(two.end, Some(Event::Caught { damage, .. }) if damage < 0.02),
+        "{two:?}"
+    );
+    let more = try_with(tuned(&["bomber"]), &[100.0, 225.0], 3);
+    assert!(
+        !more.island && matches!(more.end, Some(Event::Caught { damage, .. }) if damage < 0.02),
+        "{more:?}"
+    );
+    // The cargo plane, which one wire alone loses, is caught with one chute
+    // more.
+    let cargo = try_with(tuned(&["cargo"]), &[225.0], 1);
+    assert!(
+        matches!(cargo.end, Some(Event::Caught { damage, .. }) if damage < 0.02),
+        "{cargo:?}"
+    );
 }

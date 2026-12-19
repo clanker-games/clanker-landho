@@ -50,6 +50,7 @@
 //! window.
 
 pub mod button;
+pub mod chute;
 pub mod grenade;
 pub mod hangar;
 pub mod models;
@@ -71,6 +72,7 @@ use crate::models::PlaneModel;
 
 pub use button::{BUTTON_AT, BUTTON_SIZE};
 pub use ragdoll::{Gait, Pose, Ragdoll};
+pub use chute::Chute;
 pub use grenade::Blast;
 pub use rescue::{Heli, Lift};
 pub use shop::{COMPUTER_AT, Item};
@@ -416,6 +418,9 @@ pub const FIRE: Act = Act::of(<World as Game>::ACTIONS, "fire");
 pub const TIE: Act = Act::of(<World as Game>::ACTIONS, "tie");
 /// Throws a pulse grenade from the player's pocket ([`grenade`]).
 pub const THROW: Act = Act::of(<World as Game>::ACTIONS, "throw");
+/// Throws a parachute from the player's pocket, to stick to what it meets
+/// ([`chute`]).
+pub const CHUTE: Act = Act::of(<World as Game>::ACTIONS, "chute");
 
 /// The numbers a person tunes while watching. `tuning.toml` is the only place
 /// the values live. The frictions and the plane's mass are read as a body is
@@ -515,6 +520,14 @@ pub struct Tuning {
     pub wire_soft: f32,
     pub wire_payout: f32,
     pub wire_snag: f32,
+    pub island_hit: f32,
+    pub island_scrape: f32,
+    pub chute_price: u32,
+    pub chute_drag: f32,
+    pub chute_speed: f32,
+    pub chute_open: f32,
+    pub chute_least: f32,
+    pub chute_flight: u32,
     pub biplane: PlaneTuning,
     pub trainer: PlaneTuning,
     pub fighter: PlaneTuning,
@@ -703,6 +716,7 @@ pub struct Done {
     pub pulsed: bool,
     pub snagged: bool,
     pub parted: bool,
+    pub chute_opened: bool,
 }
 
 /// A fact the game emits during a step, with the seat of the player it is
@@ -776,11 +790,19 @@ pub enum Event {
     Pulse { pushed: u32 },
     /// A grenade's pulse threw the player off their feet.
     Blasted { seat: u32 },
+    /// A player threw a parachute.
+    ChuteThrown { seat: u32 },
+    /// A thrown parachute stuck to body `to`, packed.
+    ChuteStuck { to: u32 },
+    /// A parachute stuck to body `on` opened behind it.
+    ChuteOpened { on: u32 },
     /// The plane's hook snagged an arresting wire, a line tied across the
     /// deck between ring `from` and ring `to`.
     Snagged { from: u32, to: u32 },
     /// A snagged wire paid out all it has and parted.
     Parted { from: u32, to: u32 },
+    /// The plane touched the island and crumpled a wing or its nose on it.
+    Crumpled,
     /// The plane is still on the deck, and paid.
     Caught { damage: f32, paid: u32 },
     /// The plane left the deck.
@@ -806,6 +828,7 @@ pub struct Member {
     pub held_tie: bool,
     pub held_b: bool,
     pub held_throw: bool,
+    pub held_chute: bool,
     pub held_up: bool,
     pub held_down: bool,
     /// The row of the shop they have chosen, while they have it open
@@ -813,6 +836,8 @@ pub struct Member {
     pub shop: Option<u32>,
     /// The grenades in their pocket ([`grenade`]).
     pub grenades: u32,
+    /// The parachutes in their pocket ([`chute`]).
+    pub chutes: u32,
     /// The plunger gun's plunger.
     pub plunger: Plunger,
     /// Whether the rope is tied, the step it was tied at, and its length: the
@@ -859,10 +884,12 @@ impl Member {
             held_tie: false,
             held_b: false,
             held_throw: false,
+            held_chute: false,
             held_up: false,
             held_down: false,
             shop: None,
             grenades: 0,
+            chutes: 0,
             plunger: Plunger::Held,
             tied: false,
             tied_at: 0,
@@ -906,6 +933,9 @@ pub struct World {
     pub damage: f32,
     /// The steps in a row the plane has been still.
     pub still: u32,
+    /// Whether the plane has touched the island this catch: a wing or the
+    /// nose crumpled on it.
+    pub crumpled: bool,
     /// The round, from 1, what the run has been paid, and the planes it lost.
     pub round: u32,
     pub money: u32,
@@ -922,6 +952,8 @@ pub struct World {
     pub blasts: Vec<Blast>,
     /// The arresting wires the plane's hook has snagged ([`Wire`]).
     pub wires: Vec<Wire>,
+    /// The parachutes stuck to things, until the round's end ([`chute`]).
+    pub chutes: Vec<Chute>,
     pub done: Done,
 }
 
@@ -1884,6 +1916,7 @@ impl World {
         }
         let physics = &self.physics;
         self.ties.retain(|tie| physics.joint(*tie).is_some());
+        self.shed_chutes(id);
     }
 
     /// A player comes on the deck at their seat's start, as they begin.
@@ -1986,6 +2019,7 @@ impl World {
         self.plane_vel = vel;
         self.damage = 0.0;
         self.still = 0;
+        self.crumpled = false;
     }
 
     /// The plane gone, its box and its wings, and the weld and every joint
@@ -1994,6 +2028,7 @@ impl World {
         self.physics.remove(WINGS);
         self.physics.remove(PLANE);
         self.wires.clear();
+        self.shed_chutes(PLANE);
     }
 
     /// The plane this round flies: its model and its numbers.
@@ -2129,14 +2164,36 @@ impl World {
             self.damage += (jolt - tuning.jolt_free) * tuning.jolt_cost;
         }
         let wires = self.wires.iter().map(|wire| wire.pull).reduce(|a, b| a + b);
+        let chutes = (self.chutes.iter())
+            .filter(|chute| chute.to == PLANE)
+            .map(|chute| chute.pull)
+            .reduce(|a, b| a + b);
         let pulls = (self.lines_on(PLANE).map(|line| line.pull))
             .chain(wires)
+            .chain(chutes)
             .reduce(|a, b| a + b);
         if let (Some(pull), Some(mass)) = (pulls, self.plane_mass()) {
             let strain = pull / (mass * tuning.gravity).max(f32::MIN_POSITIVE);
             if strain > tuning.airframe {
                 self.damage += (strain - tuning.airframe) * tuning.strain_cost * DT;
             }
+        }
+        // The island is no backstop: a wing or the nose that touches it is
+        // crumpled however slowly it comes, once, and scraped for as long as
+        // it stays against it.
+        let on_island = [PLANE, WINGS].iter().any(|id| {
+            self.physics
+                .touching(*id)
+                .iter()
+                .any(|touch| touch.other == ISLAND)
+        });
+        if on_island {
+            if !self.crumpled {
+                self.damage += tuning.island_hit;
+                self.crumpled = true;
+                events.push(Event::Crumpled);
+            }
+            self.damage += tuning.island_scrape * DT;
         }
         self.damage = self.damage.min(1.0);
         self.plane_vel = vel;
@@ -2201,6 +2258,8 @@ impl World {
             self.crew[seat].tied = false;
         }
         self.cut_ties();
+        // A parachute is used once: every one stuck on is gone.
+        self.chutes.clear();
         self.outcome = None;
         if self.lost >= LIVES {
             events.push(Event::RunOver { money: self.money });
@@ -2410,6 +2469,9 @@ impl World {
             if member.grenades > 0 {
                 hints.push(Hint::key("{throw}", "throw"));
             }
+            if member.chutes > 0 {
+                hints.push(Hint::key("{chute}", "chute"));
+            }
         }
         if hints.len() <= 1 && !self.hook_near(seat) {
             hints.insert(0, Hint::note("walk, look about"));
@@ -2589,6 +2651,7 @@ impl World {
         self.draw_goods(d);
         self.draw_supply(d);
         self.draw_blasts(d);
+        self.draw_chutes(d);
         self.draw_helis(d);
         d.end_scene();
     }
@@ -2633,12 +2696,19 @@ impl World {
                 d.text_scaled(vec2(12.0, 312.0), line, TEXT_SCALE, HUD_INK)
                     .tag("hud", 1);
             }
-            // The grenades in their pocket, at the top right.
-            if member.grenades > 0 {
-                let line = format!("GRENADES {}", member.grenades);
+            // The grenades and the parachutes in their pocket, at the top
+            // right.
+            let pockets = [("GRENADES", member.grenades), ("CHUTES", member.chutes)];
+            let mut y = 34.0;
+            for (name, count) in pockets {
+                if count == 0 {
+                    continue;
+                }
+                let line = format!("{name} {count}");
                 let width = line.len() as f32 * 8.0 * TEXT_SCALE as f32;
-                let at = vec2(CANVAS_SIZE.0 as f32 - 12.0 - width, 34.0);
+                let at = vec2(CANVAS_SIZE.0 as f32 - 12.0 - width, y);
                 d.text_scaled(at, line, TEXT_SCALE, HUD_INK).tag("hud", 2);
+                y += 20.0;
             }
         }
         if let Some(banner) = self.banner(seat) {
@@ -2687,6 +2757,7 @@ impl World {
             }
             self.gun(seat, input, events);
             self.throw(seat, input, events);
+            self.throw_chute(seat, input, events);
         }
         self.plunger_flies(seat, events);
     }
@@ -2745,6 +2816,9 @@ impl Game for World {
         Action::new("throw", "Throw a grenade")
             .key(Bind::G)
             .pad(Bind::PadRB),
+        Action::new("chute", "Throw a parachute")
+            .key(Bind::C)
+            .pad(Bind::PadLB),
     ];
 
     /// A crew of up to six (decision 7), in a rollback match through the
@@ -2820,6 +2894,7 @@ impl Game for World {
             plane_vel: Vec3::ZERO,
             damage: 0.0,
             still: 0,
+            crumpled: false,
             round: 1,
             money: 0,
             lost: 0,
@@ -2829,6 +2904,7 @@ impl Game for World {
             supply: None,
             blasts: Vec::new(),
             wires: Vec::new(),
+            chutes: Vec::new(),
             done: Done::default(),
         }
         .with_start_money()
@@ -2866,12 +2942,14 @@ impl Game for World {
         if self.phase == Phase::Catch {
             self.brake_wires(events);
         }
+        self.drag_chutes(events);
 
         let hits = self.physics.step();
 
         for &seat in &seats {
             self.plunger_lands(seat, &hits, events);
         }
+        self.stick_chutes(&hits, events);
         let physics = &self.physics;
         self.ties.retain(|id| physics.joint(*id).is_some());
         self.pop_strained(&seats, events);
@@ -2894,6 +2972,9 @@ impl Game for World {
             self.fly_heli(seat, events);
             self.crew[seat].player_vel = self.player(seat).vel;
         }
+        // A parachute goes with what it was stuck to.
+        let physics = &self.physics;
+        self.chutes.retain(|chute| physics.body(chute.to).is_some());
         // The decoration, last.
         for &seat in &seats {
             self.decorate(seat);
@@ -2988,6 +3069,7 @@ impl Game for World {
             return Err(format!("{} planes lost, more than {LIVES}", self.lost));
         }
         self.check_supplies()?;
+        self.check_chutes()?;
         Ok(())
     }
 
@@ -3013,6 +3095,7 @@ impl Game for World {
         goals.reach("pulsed", self.done.pulsed);
         goals.reach("snagged", self.done.snagged);
         goals.reach("parted", self.done.parted);
+        goals.reach("chute_opened", self.done.chute_opened);
     }
 
     /// The first seat's cell, the phase, whether its rope is tied, and

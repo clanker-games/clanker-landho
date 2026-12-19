@@ -33,6 +33,28 @@ bought = { preset = "bar", pitch = 1.5, stretch = 0.6, energy = -28 }
 # A grenade thrown: an arm through the air, and the weight leaving the hand.
 throw = { preset = "whoosh", energy = -31, vary = 1.0 }
 
+# A parachute opens behind what it is stuck to: the cloth filling with a
+# whump, and its lines coming taut.
+[chute_open]
+energy = -25.5
+vary = 1.0
+
+[[chute_open.layer]]    # the cloth
+kind = "noise"
+filter = "band"
+hz = [320, 140]
+sweep = 0.12
+q = 1.2
+attack = 0.02
+decay = 0.18
+
+[[chute_open.layer]]    # the lines
+kind = "modes"
+hz = 110
+modes = [[1.0, 1.0, 0.08], [2.1, 0.5, 0.05]]
+at = 0.06
+level = 0.06
+
 # The button by the island pushed home: its cap's knock and the switch behind
 # it.
 [button]

@@ -88,6 +88,14 @@ pulse_fling = 450.0       # the most speed its pulse gives any thing, however li
 wire_brake = 5.0          # an arresting wire, a line tied across the deck from a ring on one side to a ring on the other, that the plane's hook snags: what it holds back with as it pays out, in players' weight for each player on the deck, as the plane is scaled
 wire_soft = 40.0          # how fast, units a second, the wire must pay out for its whole brake; slower, less, so a stopped plane is not pulled back
 wire_payout = 260.0       # how much longer than it was tied the wire pays out before it parts
+chute_price = 250         # what a parachute costs
+chute_drag = 1.8          # an open parachute's drag on what it is stuck to at chute_speed, in players' weight for each player on the deck, as the plane is scaled; by the square of the speed, more faster and less slower
+chute_speed = 200.0       # the speed, units a second, at which it drags chute_drag
+chute_least = 0.25        # the least of its drag an open parachute holds with, slowed, as a share of chute_drag, so it stops what it is on and does not leave it creeping
+chute_open = 100.0        # what a parachute is stuck to opens it by going faster than this, units a second
+chute_flight = 60         # the frames a thrown parachute sticks to what it meets; then it lies where it is, to be taken again
+island_hit = 0.35         # the damage, of 1, to a plane that touches the island at all: a wing or the nose crumpled on it, however slowly
+island_scrape = 0.3       # the damage each second it stays against it
 wire_snag = 14.0          # how high above the deck the hook may be and still snag a wire it passes over
 
 [biplane]                 # round 1's: one player and one rope

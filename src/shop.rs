@@ -14,8 +14,8 @@ use physics::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    BUTTON_AT, CANVAS_SIZE, COMPUTER, DARK, Event, FIRE, GOODS, HUD_INK, HUD_SHADE, PAINT, Phase,
-    RETICLE_OFF, SEA, STEEL, TEXT_SCALE, THROW, TIE, Tuning, World,
+    BUTTON_AT, CANVAS_SIZE, CHUTE, COMPUTER, DARK, Event, FIRE, GOODS, HUD_INK, HUD_SHADE, PAINT,
+    Phase, RETICLE_OFF, SEA, STEEL, TEXT_SCALE, THROW, TIE, Tuning, World,
 };
 
 /// Where the computer's post stands on the deck, at the island's foot on the
@@ -42,11 +42,19 @@ pub enum Item {
     /// A pulse grenade: thrown, its fuse burns and it pushes everything near
     /// it away.
     Grenade,
+    /// A parachute: thrown, it sticks to what it meets and opens behind it
+    /// once that goes fast.
+    Parachute,
 }
 
 impl Item {
     /// The shop's list, in its order.
-    pub const ALL: [Item; 3] = [Item::Anchor, Item::HeavyAnchor, Item::Grenade];
+    pub const ALL: [Item; 4] = [
+        Item::Anchor,
+        Item::HeavyAnchor,
+        Item::Grenade,
+        Item::Parachute,
+    ];
 
     /// Its name on the shop's list.
     pub fn name(self) -> &'static str {
@@ -54,6 +62,7 @@ impl Item {
             Item::Anchor => "ANCHOR",
             Item::HeavyAnchor => "HEAVY ANCHOR",
             Item::Grenade => "PULSE GRENADE",
+            Item::Parachute => "PARACHUTE",
         }
     }
 
@@ -62,6 +71,7 @@ impl Item {
         match self {
             Item::Anchor | Item::HeavyAnchor => "ANCHOR",
             Item::Grenade => "GRENADE",
+            Item::Parachute => "PARACHUTE",
         }
     }
 
@@ -71,6 +81,7 @@ impl Item {
             Item::Anchor => "PLUNGER IT, THEN TIE ACROSS TO THE PLANE.",
             Item::HeavyAnchor => "STOPS MORE. TOO HEAVY FOR ONE TO SHOVE.",
             Item::Grenade => "WALK OVER IT TO TAKE IT. {throw} THROWS IT.",
+            Item::Parachute => "{chute} STICKS IT ON. OPENS AT SPEED.",
         }
     }
 
@@ -80,6 +91,7 @@ impl Item {
             Item::Anchor => tuning.anchor_price,
             Item::HeavyAnchor => tuning.heavy_anchor_price,
             Item::Grenade => tuning.grenade_price,
+            Item::Parachute => tuning.chute_price,
         }
     }
 }
@@ -136,7 +148,11 @@ impl World {
     /// grenades in the crew's pockets, each of which is a body once thrown.
     pub fn room(&self) -> usize {
         let aboard = self.supply.as_ref().map_or(0, |supply| supply.cargo.len());
-        let pocketed: u32 = self.crew.iter().map(|member| member.grenades).sum();
+        let pocketed: u32 = self
+            .crew
+            .iter()
+            .map(|member| member.grenades + member.chutes)
+            .sum();
         let held = self.goods.len() + self.orders.len() + aboard + pocketed as usize;
         (GOODS as usize).saturating_sub(held)
     }
@@ -186,6 +202,7 @@ impl World {
         member.held_click = input.held(FIRE);
         member.held_tie = input.held(TIE);
         member.held_throw = input.held(THROW);
+        member.held_chute = input.held(CHUTE);
         let Some(row) = member.shop else {
             return;
         };
