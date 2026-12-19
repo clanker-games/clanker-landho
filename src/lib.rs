@@ -467,6 +467,15 @@ pub struct Tuning {
     pub plunger_hold_frames: u32,
     pub hook_catch: f32,
     pub knock_speed: f32,
+    pub knock_carry: f32,
+    pub knock_aside: f32,
+    pub knock_lift: f32,
+    pub knock_spin: f32,
+    pub knock_heft: f32,
+    pub knock_heft_most: f32,
+    pub knock_overboard_mass: f32,
+    pub knock_unbraked: f32,
+    pub knock_overboard: f32,
     pub plane_friction: f32,
     pub wing_density: f32,
     pub deck_friction: f32,
@@ -1842,16 +1851,18 @@ impl World {
         let tuning = &self.tuning;
         let id = player_id(seat);
         let heavy = |other: u32| is_plane(other) || other == CRATE || self.is_anchor(other);
-        let knocked = (hits.iter())
-            .any(|hit| hit.speed >= tuning.knock_speed && hit_between(hit, id, heavy));
+        let knocked_by = (hits.iter())
+            .find(|hit| hit.speed >= tuning.knock_speed && hit_between(hit, id, heavy))
+            .map(|hit| if hit.a == id { hit.b } else { hit.a });
         let tripped =
             (hits.iter()).any(|hit| hit.speed >= tuning.trip_speed && hit_between(hit, id, is_link));
         if self.crew[seat].limp > 0 {
             return;
         }
         let who = seat as u32;
-        if knocked {
+        if let Some(by) = knocked_by {
             self.go_limp(seat);
+            self.fling(seat, by);
             self.done.knocked = true;
             events.push(Event::Knocked { seat: who });
         } else if tripped {
@@ -1859,6 +1870,77 @@ impl World {
             self.done.tripped = true;
             events.push(Event::Tripped { seat: who });
         }
+    }
+
+    /// Seat `seat`'s player, knocked flat by body `by`, flung clear of it
+    /// rather than pushed along in front: ahead the way it goes, a little
+    /// faster than it, off its path to the side they stood on by the time
+    /// they come down, up, and tumbling. A plane heavier than `knock_heft`
+    /// lifts and tumbles them harder, by the square root of how much
+    /// heavier, and throws them farther aside the nearer it still rolls to
+    /// its touchdown speed; one of `knock_overboard_mass` or more that nothing
+    /// has braked yet throws them on down the runway, off the end of the deck
+    /// it rolls toward.
+    fn fling(&mut self, seat: usize, by: u32) {
+        let hitter = if is_plane(by) { PLANE } else { by };
+        let Some((from, vel)) = self.physics.body(hitter).map(|body| (body.pos, body.vel)) else {
+            return;
+        };
+        let player = self.player(seat);
+        let (at, had) = (player.pos, player.vel);
+        // The way it goes along the deck, or, still, from it to the player.
+        let level = vec3(vel.x, vel.y, 0.0);
+        let speed = level.length();
+        let ahead = if speed > 1.0 {
+            level * (1.0 / speed)
+        } else {
+            let gap = vec3(at.x - from.x, at.y - from.y, 0.0);
+            let far = gap.length();
+            if far > 0.01 { gap * (1.0 / far) } else { vec3(1.0, 0.0, 0.0) }
+        };
+        let tuning = &self.tuning;
+        // How heavy it is, how near its touchdown speed it still rolls, and
+        // whether it is heavy enough to throw a player overboard.
+        let (heft, fresh, heavy) = if is_plane(by) {
+            let (_, plane) = self.flying();
+            let share = plane.mass / tuning.knock_heft.max(f32::MIN_POSITIVE);
+            let heft = share.max(1.0).sqrt().min(tuning.knock_heft_most.max(1.0));
+            let fresh = (speed / plane.speed.max(1.0)).clamp(0.0, 1.0);
+            (heft, fresh, plane.mass >= tuning.knock_overboard_mass)
+        } else {
+            (1.0, 0.0, false)
+        };
+        let left = vec3(-ahead.y, ahead.x, 0.0);
+        // The side of its path they stood on; dead on it, the seat's own.
+        let off = (at - from).dot(left);
+        let side = if off.abs() > 0.5 {
+            off.signum()
+        } else if seat.is_multiple_of(2) {
+            1.0
+        } else {
+            -1.0
+        };
+        let gravity = tuning.gravity.max(1.0);
+        let lift = (tuning.knock_lift * heft).max(had.z).max(1.0);
+        let aloft = 2.0 * lift / gravity;
+        let mut onward = speed * tuning.knock_carry;
+        let mut aside = tuning.knock_aside * (1.0 + (heft - 1.0) * fresh);
+        if heavy && fresh >= tuning.knock_unbraked && ahead.x.abs() > 0.1 {
+            // Down the runway and off its end, past it by the time they come
+            // down; aside only enough to be clear of its path.
+            let end = if ahead.x > 0.0 { DECK_LENGTH - at.x } else { at.x };
+            onward = onward.max((end + tuning.knock_overboard) / ahead.x.abs() / aloft);
+            aside = tuning.knock_aside;
+        }
+        // As far aside by the time they come down, however high they go.
+        let thrown = ahead * onward + left * (side * aside / aloft);
+        let fling = vec3(thrown.x, thrown.y, lift);
+        // Head over heels the way they are thrown.
+        let spin = vec3(-fling.y, fling.x, 0.0) * (1.0 / fling.length().max(1.0));
+        let spin = spin * (tuning.knock_spin * heft);
+        let id = player_id(seat);
+        self.physics.set_velocity(id, fling);
+        self.physics.set_spin(id, spin);
     }
 
     /// Whether a line on seat `seat` pulls more than they hold, lasting,
@@ -1871,6 +1953,11 @@ impl World {
             return;
         }
         if self.crew[seat].limp > 0 {
+            // One flung through the air, or off the deck's edge, comes down
+            // before they stand: no one stands on nothing.
+            if self.crew[seat].limp == 1 && self.physics.touching(player_id(seat)).is_empty() {
+                return;
+            }
             self.crew[seat].limp -= 1;
             if self.crew[seat].limp == 0 {
                 let lies = self.player(seat).pos;

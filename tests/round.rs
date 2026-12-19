@@ -274,3 +274,111 @@ fn a_tied_player_who_walks_away_cannot_tow_the_plane_back() {
         first - least
     );
 }
+
+/// How a player who stands in `plane`'s path, `y` off its middle line, is
+/// knocked, the plane slowed to `rolling` of its speed as it touches down:
+/// their highest in the second and a half after, how far off the plane's
+/// middle line they then lie, their speed and the plane's along the deck as
+/// they are hit, and whether they were thrown into the sea in the three
+/// seconds after. Panics if they are not knocked.
+struct Knock {
+    top: f32,
+    beside: f32,
+    flung: f32,
+    rolled: f32,
+    overboard: bool,
+    /// Whether they stood up off the deck, in the air or past its edge.
+    stood_on_nothing: bool,
+    /// Where they fell in the sea, if they did.
+    fell_at: Vec3,
+}
+
+fn knocked_by(plane: &str, y: f32, rolling: f32) -> Knock {
+    let mut tuning = Tuning::at_once();
+    tuning.run = vec![plane.to_string()];
+    // The numbers as they were tuned, so a retune does not break this.
+    (tuning.knock_carry, tuning.knock_aside, tuning.knock_lift) = (1.15, 70.0, 130.0);
+    (tuning.knock_heft, tuning.knock_heft_most) = (10.0, 2.5);
+    (tuning.knock_overboard_mass, tuning.knock_unbraked, tuning.knock_overboard) = (40.0, 0.8, 40.0);
+    let mut world = World::new(1, tuning);
+    let start = landho::START;
+    world
+        .physics
+        .place(landho::PLAYER, vec3(start.x, y, start.z), Turn3::NONE);
+    let mut knocked = None;
+    let (mut top, mut overboard, mut beside) = (0.0f32, false, 0.0f32);
+    let mut stood_on_nothing = false;
+    let mut fell_at = Vec3::ZERO;
+    let mut events = Vec::new();
+    for _ in 0..600 {
+        let mut step = Vec::new();
+        world.step(&Input::NONE, &mut step);
+        if let Err(problem) = world.check_invariants() {
+            panic!("{plane}, frame {}: {problem}", world.frame);
+        }
+        if step.contains(&Event::Touchdown) {
+            let vel = world.plane().expect("a plane").vel;
+            world.physics.set_velocity(landho::PLANE, vel * rolling);
+            world.physics.set_velocity(landho::WINGS, vel * rolling);
+        }
+        if step.contains(&Event::Fell { seat: 0 }) {
+            (overboard, fell_at) = (true, world.player(0).pos);
+        }
+        let stands = world.player(0).pos;
+        stood_on_nothing |= step.contains(&Event::Stood { seat: 0 })
+            && (stands.z > landho::PLAYER_HEIGHT || stands.y.abs() > landho::DECK_WIDTH / 2.0);
+        if knocked.is_none() && step.contains(&Event::Knocked { seat: 0 }) {
+            let plane = world.plane().expect("a plane").vel.x;
+            knocked = Some((world.frame, world.player(0).vel.x, plane));
+        }
+        if let Some((frame, flung, rolled)) = knocked {
+            if !overboard {
+                top = top.max(world.player(0).pos.z);
+            }
+            if world.frame == frame + 90 {
+                beside = (world.player(0).pos.y - world.plane().expect("a plane").pos.y).abs();
+            }
+            if world.frame == frame + 180 || overboard {
+                return Knock { top, beside, flung, rolled, overboard, stood_on_nothing, fell_at };
+            }
+        }
+        events.extend(step);
+    }
+    panic!("{plane}: never knocked: {events:?}");
+}
+
+#[test]
+fn a_planes_knock_flings_the_player_up_and_clear_of_its_path_and_a_bigger_plane_higher() {
+    // Off the island's side of its path, so nothing stands in their way.
+    let small = knocked_by("biplane", -4.0, 1.0);
+    // Thrown ahead of it, faster than it rolls, not pushed along in front.
+    assert!(small.flung.abs() > small.rolled.abs(), "flung at {}, the plane rolling {}", small.flung, small.rolled);
+    let reach = landho::models::BIPLANE.size.y / 2.0 + landho::PLAYER_RADIUS;
+    assert!(small.beside > reach + 20.0, "lies {} off its middle line, its box reaching {reach}", small.beside);
+    assert!(small.top > landho::PLAYER_HEIGHT, "thrown only {} high", small.top);
+    assert!(!small.overboard, "the biplane threw them in the sea");
+    // A bomber braked as it touches down: higher and farther, still on deck.
+    let braked = knocked_by("bomber", -4.0, 0.7);
+    assert!(!braked.overboard, "a braked bomber threw them in the sea");
+    assert!(braked.top > 3.0 * small.top, "the bomber threw them {} high, the biplane {}", braked.top, small.top);
+    assert!(braked.beside > small.beside, "the bomber threw them {} aside, the biplane {}", braked.beside, small.beside);
+}
+
+#[test]
+fn a_big_plane_nothing_has_braked_throws_a_knocked_player_off_the_bow() {
+    // On down the runway and off its far end, the bow, from either side of
+    // its path and from its middle line.
+    for plane in ["turboprop", "cargo", "bomber"] {
+        for y in [-16.0, 0.0, 16.0] {
+            let knock = knocked_by(plane, y, 1.0);
+            assert!(knock.overboard, "the {plane} left them on deck from {y}");
+            let bow = landho::DECK_LENGTH;
+            assert!(knock.fell_at.x > bow, "the {plane} threw them off at {:?}, not past the bow, from {y}", knock.fell_at);
+            // Limp all the way down: a long throw outlasts a limp's frames.
+            assert!(!knock.stood_on_nothing, "the {plane}'s throw from {y} stood them on nothing");
+        }
+    }
+    for plane in ["trainer", "fighter"] {
+        assert!(!knocked_by(plane, -4.0, 1.0).overboard, "the {plane} threw them in the sea");
+    }
+}
