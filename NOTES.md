@@ -11,12 +11,16 @@ v0.3, dated today, and commits nothing. -->
 
 ## Gameplay
 
-- Three bigger planes come after the fighter: a regional turboprop in round 4, a four-engine cargo plane in round 5, and a bomber in round 6 and every round after. Their wings ride high over the crew's heads, and the bomber's are wide enough to hit the island.
-- Arresting wires: put the plunger in a ring at the deck's edge, then tie across to the ring on the other side. The line becomes a steel cable that the plane's hook catches as it rolls over it, and it pays out to slow the plane gently. Too heavy a plane runs the wire out and snaps it, so the bigger planes need several.
-
 ## Interface
 
 ## Fixes
+
+# v0.3 · 2026-12-19
+
+## Gameplay
+
+- Three bigger planes come after the fighter: a regional turboprop in round 4, a four-engine cargo plane in round 5, and a bomber in round 6 and every round after. Their wings ride high over the crew's heads, and the bomber's are wide enough to hit the island.
+- Arresting wires: put the plunger in a ring at the deck's edge, then tie across to the ring on the other side. The line becomes a steel cable that the plane's hook catches as it rolls over it, and it pays out to slow the plane gently. Too heavy a plane runs the wire out and snaps it, so the bigger planes need several.
 
 # v0.2 · 2026-12-18
 
