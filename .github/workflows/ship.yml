@@ -20,11 +20,14 @@
 # to be pushed to the engine's repository. If that repository is private, add a
 # secret ENGINE_TOKEN, a token that can read it.
 #
-# Each build keeps its compiled crates in GitHub's cache. A run on a tag can
-# read only a cache saved on main, so the builds also run on a push to main that
-# changes what is compiled, and only those runs save: a tag's run then finds
-# them. The tool `ship` is built in release, so the player it builds is in the
-# same target folder and compiles none of its crates a second time.
+# Each build keeps its compiled crates in GitHub's cache (A189). A run on a tag
+# can read only a cache saved on main, so the builds also run on a push to main
+# that changes what is compiled, and only those runs save: a tag's run then
+# finds them. Push such a change before its tag, and let its run end first, or
+# the tag's run compiles more. In a private repository that run is paid for,
+# the Mac's minutes ten times over. The tool `ship` is built in release, so the
+# player it builds is in the same target folder and compiles none of its crates
+# a second time.
 name: ship
 
 on:
