@@ -1,5 +1,5 @@
 start = "deck"           # where the game starts: "deck", the crew on the deck until someone presses the button by the island; "round", a run from its first round at once, for scripts that time a round from frame 0; or "hangar", every model stood on the deck to walk about and look at
-run = ["biplane", "trainer", "fighter"] # the plane each round of a run flies, in order, each a table below; every round past the last flies the last again
+run = ["biplane", "trainer", "fighter", "turboprop", "cargo", "bomber"] # the plane each round of a run flies, in order, each a table below; every round past the last flies the last again
 gravity = 400.0           # units a second squared down; 16 units are a meter
 walk_speed = 70.0         # the speed the arrows walk the player toward, units a second
 walk_strength = 1.5       # the most the player pushes itself along by, as a share of its weight
@@ -85,6 +85,10 @@ grenade_fuse = 150        # the frames from a throw until it goes off
 pulse_reach = 140.0       # how far from a grenade its pulse pushes; the push falls to nothing there
 pulse_push = 700.0        # the speed, units a second, its pulse gives a thing as heavy as one player at its middle; a plane of ten players gets a tenth
 pulse_fling = 450.0       # the most speed its pulse gives any thing, however light
+wire_brake = 5.0          # an arresting wire, a line tied across the deck from a ring on one side to a ring on the other, that the plane's hook snags: what it holds back with as it pays out, in players' weight for each player on the deck, as the plane is scaled
+wire_soft = 40.0          # how fast, units a second, the wire must pay out for its whole brake; slower, less, so a stopped plane is not pulled back
+wire_payout = 260.0       # how much longer than it was tied the wire pays out before it parts
+wire_snag = 14.0          # how high above the deck the hook may be and still snag a wire it passes over
 
 [biplane]                 # round 1's: one player and one rope
 mass = 10.0               # its mass, in players, for each player of the crew
@@ -96,7 +100,22 @@ mass = 28.0
 speed = 200.0
 value = 1500
 
-[fighter]                 # round 3's and every round after: faster, so a shorter approach and a light anchor run off the bow; a heavy anchor holds it
+[fighter]                 # round 3's: faster, so a shorter approach and a light anchor run off the bow; a heavy anchor holds it
 mass = 12.0
 speed = 280.0
 value = 2000
+
+[turboprop]               # round 4's regional turboprop: larger, its wing high over the crew; one arresting wire parts under it, two hold it
+mass = 40.0
+speed = 250.0
+value = 3000
+
+[cargo]                   # round 5's cargo plane: a wall of mass, its high wing just clear of the island; two wires part under it, three hold it
+mass = 70.0
+speed = 240.0
+value = 4000
+
+[bomber]                  # round 6's and every round after: the largest, its wing wider than the island is clear of; five wires, one across the stern, stop it short of the island
+mass = 110.0
+speed = 220.0
+value = 6000

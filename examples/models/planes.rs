@@ -1,4 +1,4 @@
-//! The planes of a run's first three rounds (docs/design.md, "A run") and
+//! The planes of a run's first six rounds (docs/design.md, "A run") and
 //! their propellers. Each faces +x with its origin at the middle of the box
 //! its body is, which `src/models.rs` has, its wheels on that box's floor.
 
@@ -48,7 +48,7 @@ fn shadow(
     note: &'static str,
     body: &[(f32, f32, f32, f32)],
     wings: &[&[(f32, f32, f32, f32)]],
-    fin: &[(f32, f32)],
+    fins: &[(f32, &[(f32, f32)])],
 ) -> Solid {
     let mut s = Solid::new(name, note);
     let rings: Vec<Vec<P>> = (body.iter())
@@ -58,19 +58,37 @@ fn shadow(
     for rings in wings {
         sheet(&mut s, rings);
     }
-    // The fin's sheet, drawn in from its edge.
-    let count = fin.len() as f32;
-    let middle = fin.iter().fold((0.0, 0.0), |sum, at| (sum.0 + at.0 / count, sum.1 + at.1 / count));
-    let inside: Vec<(f32, f32)> = (fin.iter())
-        .map(|at| (middle.0 + (at.0 - middle.0) * 0.9, middle.1 + (at.1 - middle.1) * 0.9))
-        .collect();
-    s.cap(&plate(&inside, 0.0), 'a');
+    // Each fin's sheet, drawn in from its edge.
+    for &(y, fin) in fins {
+        let count = fin.len() as f32;
+        let middle = fin.iter().fold((0.0, 0.0), |sum, at| (sum.0 + at.0 / count, sum.1 + at.1 / count));
+        let inside: Vec<(f32, f32)> = (fin.iter())
+            .map(|at| (middle.0 + (at.0 - middle.0) * 0.9, middle.1 + (at.1 - middle.1) * 0.9))
+            .collect();
+        s.cap(&plate(&inside, y), 'a');
+    }
     s
 }
 
 /// A fin, a plate standing on the middle line, `thick` across.
 fn fin(solid: &mut Solid, outline: &[(f32, f32)], thick: f32, key: char) {
-    solid.loft(&[plate(outline, -thick / 2.0), plate(outline, thick / 2.0)], key);
+    fin_at(solid, outline, 0.0, thick, key);
+}
+
+/// A fin standing at `y`, for a plane of two.
+fn fin_at(solid: &mut Solid, outline: &[(f32, f32)], y: f32, thick: f32, key: char) {
+    solid.loft(&[plate(outline, y - thick / 2.0), plate(outline, y + thick / 2.0)], key);
+}
+
+/// An engine's nacelle under a wing, along x from `front` back to `back`,
+/// round `radius` about its middle line at `(y, z)`, in `key` with its cowl's
+/// lip in `lip`, narrowing toward its back.
+fn nacelle(solid: &mut Solid, (y, z): (f32, f32), (front, back): (f32, f32), radius: f32, (key, lip): (char, char)) {
+    let ring = |x: f32, r: f32| round(0, [x, y, z], r, 6, 0.5);
+    solid.banded(
+        &[ring(front, radius * 0.8), ring(front - 3.0, radius), ring(back, radius * 0.6)],
+        &[lip, key],
+    );
 }
 
 /// The landing hook: an arm from the belly down to `hook`, and its tip.
@@ -93,7 +111,7 @@ pub fn biplane_shadow() -> Solid {
          sheets, never seen.",
         &[(38.0, 4.5, -3.0, 7.0), (14.0, 5.5, -4.0, 9.0), (-10.0, 5.0, -3.5, 8.5), (-44.0, 1.0, 3.0, 7.0)],
         &[&BIPLANE_LOWER, &BIPLANE_UPPER, &BIPLANE_TAIL],
-        &BIPLANE_FIN,
+        &[(0.0, &BIPLANE_FIN)],
     )
 }
 
@@ -163,7 +181,7 @@ pub fn trainer_shadow() -> Solid {
          sheets, never seen.",
         &[(43.0, 5.0, -3.5, 7.0), (20.0, 6.0, -5.0, 9.5), (-14.0, 5.0, -4.5, 8.5), (-52.0, 1.0, 3.0, 6.0)],
         &[&TRAINER_WING, &TRAINER_TAIL],
-        &TRAINER_FIN,
+        &[(0.0, &TRAINER_FIN)],
     )
 }
 
@@ -236,7 +254,7 @@ pub fn fighter_shadow() -> Solid {
          sheets, never seen.",
         &[(51.0, 4.5, -4.0, 6.5), (30.0, 6.0, -5.0, 8.0), (-6.0, 5.0, -4.5, 8.5), (-59.0, 1.0, 2.0, 5.0)],
         &[&FIGHTER_WING, &FIGHTER_TAIL],
-        &FIGHTER_FIN,
+        &[(0.0, &FIGHTER_FIN)],
     )
 }
 
@@ -298,6 +316,213 @@ pub fn fighter() -> Solid {
     s
 }
 
+const TURBOPROP_WING: [(f32, f32, f32, f32); 5] = [
+    (-88.0, 20.0, 14.0, 16.5),
+    (-30.0, 26.0, 22.0, 17.0),
+    (0.0, 27.0, 24.0, 17.0),
+    (30.0, 26.0, 22.0, 17.0),
+    (88.0, 20.0, 14.0, 16.5),
+];
+const TURBOPROP_TAIL: [(f32, f32, f32, f32); 3] =
+    [(-28.0, -72.0, 11.0, 39.0), (0.0, -66.0, 18.0, 39.0), (28.0, -72.0, 11.0, 39.0)];
+const TURBOPROP_FIN: [(f32, f32); 4] = [(-46.0, 12.0), (-68.0, 40.0), (-84.0, 40.0), (-84.0, 8.0)];
+/// Where each of the turboprop's propellers is, from the box's middle.
+const TURBOPROP_ENGINES: [f32; 2] = [-30.0, 30.0];
+
+pub fn turboprop_shadow() -> Solid {
+    shadow(
+        "turboprop_shadow",
+        "What casts the turboprop's shadow, drawn inside it at the same place: open\n\
+         sheets, never seen.",
+        &[(76.0, 7.0, -8.0, 7.0), (50.0, 12.0, -11.0, 12.0), (-36.0, 12.0, -11.0, 12.0), (-80.0, 1.5, 7.0, 11.0)],
+        &[&TURBOPROP_WING, &TURBOPROP_TAIL],
+        &[(0.0, &TURBOPROP_FIN)],
+    )
+}
+
+pub fn turboprop() -> Solid {
+    let mut s = Solid::new(
+        "turboprop",
+        "Round 4's regional turboprop, in a box 168 by 30 by 36: its origin the\n\
+         box's middle, its wheels at -18, its hook at (-82, 0, -14), a propeller,\n\
+         prop4, at (40, -30, 12) and at (40, 30, 12). Its high wing reaches 88\n\
+         each way, over the crew's heads, and its tail is a T.",
+    );
+    // The fuselage, white, its nose dark, its tail swept up.
+    s.banded(
+        &[
+            hull(84.0, 4.0, -5.0, 5.0, 1.5),
+            hull(74.0, 10.0, -10.0, 10.0, 3.0),
+            hull(56.0, 14.0, -13.0, 13.0, 4.0),
+            hull(-30.0, 14.0, -13.0, 13.0, 4.0),
+            hull(-66.0, 8.0, -3.0, 12.0, 2.5),
+            hull(-84.0, 2.0, 7.0, 12.0, 1.0),
+        ],
+        &['a', 'e', 'e', 'e', 'e'],
+    );
+    // The windshield, and a blue band of windows down each side.
+    s.loft(&[cabin(73.0, 10.5, 7.0, 5.0, 9.0), cabin(65.0, 12.5, 9.0, 6.0, 12.0)], 'a');
+    for side in [-1.0, 1.0] {
+        s.block([12.0, 13.9 * side, 4.0], [100.0, 0.8, 4.0], 'm');
+    }
+    // The high wing on the roof, and an engine under each half.
+    wings(&mut s, &TURBOPROP_WING, 3.4, 'd');
+    for y in TURBOPROP_ENGINES {
+        nacelle(&mut s, (y, 12.0), (40.0, 0.0), 5.0, ('d', 'm'));
+    }
+    // The T-tail: the fin, and the tailplane on its top.
+    fin(&mut s, &TURBOPROP_FIN, 2.2, 'm');
+    wings(&mut s, &TURBOPROP_TAIL, 2.0, 'e');
+    // The main wheels in a pod on each side, and the nose wheel.
+    for side in [-1.0, 1.0] {
+        let y = 13.0 * side;
+        s.loft(
+            &[
+                cabin(12.0, 2.5, 2.5, -14.0, -9.0).iter().map(|p| [p[0], p[1] + y, p[2]]).collect(),
+                cabin(-12.0, 2.5, 2.5, -14.0, -9.0).iter().map(|p| [p[0], p[1] + y, p[2]]).collect(),
+            ],
+            'c',
+        );
+        wheel(&mut s, [0.0, y + 1.6 * side, -13.5], 4.5, 3.0);
+    }
+    wheel(&mut s, [62.0, 0.0, -15.0], 3.0, 2.4);
+    s.beam([62.0, 0.0, -9.0], [62.0, 0.0, -14.0], 1.4, 1.4, 'b');
+    hook(&mut s, [-60.0, 0.0, -4.0], [-82.0, 0.0, -14.0]);
+    s
+}
+
+const CARGO_WING: [(f32, f32, f32, f32); 5] = [
+    (-100.0, 18.0, 16.0, 21.0),
+    (-40.0, 26.0, 30.0, 22.0),
+    (0.0, 28.0, 34.0, 22.0),
+    (40.0, 26.0, 30.0, 22.0),
+    (100.0, 18.0, 16.0, 21.0),
+];
+const CARGO_TAIL: [(f32, f32, f32, f32); 3] =
+    [(-36.0, -84.0, 14.0, 16.0), (0.0, -76.0, 24.0, 16.0), (36.0, -84.0, 14.0, 16.0)];
+const CARGO_FIN: [(f32, f32); 4] = [(-62.0, 18.0), (-88.0, 56.0), (-102.0, 56.0), (-104.0, 16.0)];
+const CARGO_ENGINES: [f32; 4] = [-74.0, -36.0, 36.0, 74.0];
+
+pub fn cargo_shadow() -> Solid {
+    shadow(
+        "cargo_shadow",
+        "What casts the cargo plane's shadow, drawn inside it at the same place:\n\
+         open sheets, never seen.",
+        &[(96.0, 12.0, -14.0, 12.0), (60.0, 18.0, -18.0, 17.0), (-34.0, 18.0, -18.0, 17.0), (-100.0, 2.5, 13.0, 17.0)],
+        &[&CARGO_WING, &CARGO_TAIL],
+        &[(0.0, &CARGO_FIN)],
+    )
+}
+
+pub fn cargo() -> Solid {
+    let mut s = Solid::new(
+        "cargo",
+        "Round 5's cargo plane, in a box 212 by 40 by 46: its origin the box's\n\
+         middle, its wheels at -23, its hook at (-103, 0, -16), four propellers,\n\
+         prop4, at x 52 and z 17. Its high wing reaches 100 each way, just\n\
+         clear of the island when it rolls down the middle.",
+    );
+    // A fat body, tan, with a dark radome and its tail swept up over the ramp.
+    s.banded(
+        &[
+            hull(106.0, 8.0, -9.0, 7.0, 3.0),
+            hull(94.0, 17.0, -18.0, 14.0, 5.0),
+            hull(62.0, 20.0, -20.0, 19.0, 6.0),
+            hull(-30.0, 20.0, -20.0, 19.0, 6.0),
+            hull(-72.0, 13.0, -4.0, 18.0, 4.0),
+            hull(-106.0, 3.0, 12.0, 18.0, 1.0),
+        ],
+        &['a', '3', '3', '3', '3'],
+    );
+    s.loft(&[cabin(93.0, 15.0, 11.0, 9.0, 15.0), cabin(84.0, 17.0, 13.0, 10.0, 18.5)], 'a');
+    wings(&mut s, &CARGO_WING, 4.0, '3');
+    for y in CARGO_ENGINES {
+        nacelle(&mut s, (y, 17.0), (50.0, 14.0), 5.5, ('2', '1'));
+    }
+    fin(&mut s, &CARGO_FIN, 2.6, '2');
+    wings(&mut s, &CARGO_TAIL, 2.2, '3');
+    // A pod of main wheels on each side, and the nose wheel tucked under the
+    // body.
+    for side in [-1.0, 1.0] {
+        s.block([0.0, 20.0 * side, -13.0], [52.0, 5.0, 12.0], '2');
+        wheel(&mut s, [0.0, 21.0 * side, -17.5], 5.5, 4.0);
+    }
+    wheel(&mut s, [84.0, 0.0, -19.5], 3.5, 3.0);
+    hook(&mut s, [-78.0, 0.0, -3.0], [-103.0, 0.0, -16.0]);
+    s
+}
+
+const BOMBER_WING: [(f32, f32, f32, f32); 5] = [
+    (-128.0, 16.0, 14.0, 13.0),
+    (-60.0, 30.0, 32.0, 12.0),
+    (0.0, 34.0, 40.0, 12.0),
+    (60.0, 30.0, 32.0, 12.0),
+    (128.0, 16.0, 14.0, 13.0),
+];
+const BOMBER_TAIL: [(f32, f32, f32, f32); 3] =
+    [(-42.0, -94.0, 16.0, 10.0), (0.0, -86.0, 26.0, 10.0), (42.0, -94.0, 16.0, 10.0)];
+const BOMBER_FIN: [(f32, f32); 4] = [(-94.0, 4.0), (-100.0, 34.0), (-112.0, 34.0), (-112.0, -2.0)];
+const BOMBER_FIN_Y: f32 = 40.0;
+const BOMBER_ENGINES: [f32; 4] = [-84.0, -42.0, 42.0, 84.0];
+
+pub fn bomber_shadow() -> Solid {
+    shadow(
+        "bomber_shadow",
+        "What casts the bomber's shadow, drawn inside it at the same place: open\n\
+         sheets, never seen.",
+        &[(108.0, 11.0, -10.0, 10.0), (70.0, 16.0, -15.0, 15.0), (-40.0, 15.0, -13.0, 15.0), (-112.0, 2.0, 5.0, 11.0)],
+        &[&BOMBER_WING, &BOMBER_TAIL],
+        &[(-BOMBER_FIN_Y, &BOMBER_FIN), (BOMBER_FIN_Y, &BOMBER_FIN)],
+    )
+}
+
+pub fn bomber() -> Solid {
+    let mut s = Solid::new(
+        "bomber",
+        "Round 6's bomber, in a box 236 by 40 by 42: its origin the box's middle,\n\
+         its wheels at -21, its hook at (-113, 0, -12), four propellers, prop4,\n\
+         at x 62 and z 8. Its wing reaches 128 each way, over the crew's heads\n\
+         and not over the island, and its tail has two fins.",
+    );
+    // A silver body with a glass nose.
+    s.banded(
+        &[
+            hull(118.0, 6.0, -6.0, 6.0, 2.0),
+            hull(104.0, 15.0, -14.0, 14.0, 4.0),
+            hull(70.0, 19.0, -17.0, 17.0, 5.0),
+            hull(-40.0, 18.0, -15.0, 17.0, 5.0),
+            hull(-90.0, 10.0, -6.0, 14.0, 3.0),
+            hull(-116.0, 3.0, 4.0, 12.0, 1.0),
+        ],
+        &['o', 'd', 'd', 'd', 'd'],
+    );
+    // The flight deck's windows.
+    s.loft(&[cabin(92.0, 13.0, 9.0, 12.0, 17.0), cabin(80.0, 15.0, 11.0, 13.0, 19.5)], 'a');
+    wings(&mut s, &BOMBER_WING, 5.0, 'd');
+    // The inner engines' cowls are red, and carry the main wheels.
+    for y in BOMBER_ENGINES {
+        if y.abs() < 60.0 {
+            nacelle(&mut s, (y, 8.0), (60.0, 18.0), 6.0, ('b', 'r'));
+        } else {
+            let ring = |x: f32, r: f32| round(0, [x, y, 8.0], r, 6, 0.5);
+            s.loft(&[ring(60.0, 5.5), ring(24.0, 4.0)], 'b');
+        }
+    }
+    // The tailplane and a fin at each of its ends, red.
+    wings(&mut s, &BOMBER_TAIL, 2.2, 'd');
+    for side in [-1.0, 1.0] {
+        fin_at(&mut s, &BOMBER_FIN, BOMBER_FIN_Y * side, 2.4, 'r');
+    }
+    // A wheel under each inner engine, and the nose wheel.
+    for y in [-42.0, 42.0] {
+        wheel(&mut s, [30.0, y, -15.5], 5.5, 4.0);
+        s.beam([30.0, y, 2.0], [30.0, y, -14.0], 2.0, 2.0, 'b');
+    }
+    wheel(&mut s, [96.0, 0.0, -17.5], 3.5, 3.0);
+    hook(&mut s, [-92.0, 0.0, -4.0], [-113.0, 0.0, -12.0]);
+    s
+}
+
 /// A propeller of `blades`, turning about x through its origin, the middle of
 /// its hub's back.
 fn prop(name: &'static str, note: &'static str, blades: usize, reach: f32) -> Solid {
@@ -355,6 +580,16 @@ pub fn prop3() -> Solid {
     )
 }
 
+pub fn prop4() -> Solid {
+    prop(
+        "prop4",
+        "A propeller of four blades, 32 across, for an engine on a wing, turning\n\
+         about x through its origin, the back of its hub.",
+        4,
+        16.0,
+    )
+}
+
 pub const ABOUT: &str = "The planes a run starts with and their propellers, each a solid of a scene\n\
     (the engine's guide, \"Scenes\"): one key a part, shaded by the scene's light.\n\
     A plane is drawn with no shadow of its own, and NAME_shadow, a few sheets\n\
@@ -368,7 +603,14 @@ pub fn solids() -> Vec<Solid> {
         trainer_shadow(),
         fighter(),
         fighter_shadow(),
+        turboprop(),
+        turboprop_shadow(),
+        cargo(),
+        cargo_shadow(),
+        bomber(),
+        bomber_shadow(),
         prop2(),
         prop3(),
+        prop4(),
     ]
 }

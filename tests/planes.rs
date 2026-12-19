@@ -1,11 +1,12 @@
-//! The run's planes, a round each: the biplane, the prop trainer and the prop
-//! fighter, and the fighter again after them. Each flies as its own model,
+//! The run's planes, a round each: the biplane, the prop trainer, the prop
+//! fighter, the turboprop, the cargo plane and the bomber, and the bomber
+//! again after them. Each flies as its own model,
 //! with its own box, hook, wings, mass, speed, value and call; the trainer is
 //! too heavy for one player bare-handed and a light anchor holds it; the
 //! fighter comes in faster, and only a heavy anchor holds it.
 
 use engine::prelude::*;
-use landho::models::{BIPLANE, FIGHTER, PlaneModel, TRAINER};
+use landho::models::{BIPLANE, BOMBER, CARGO, FIGHTER, PlaneModel, TRAINER, TURBOPROP};
 use landho::{
     BUTTON_AT, COMPUTER_AT, Event, FIRE, Item, LIVES, PLANE, PLAYER, Phase, Plunger, TIE, Tuning,
     World, call, touchdown,
@@ -204,6 +205,47 @@ fn a_run_flies_the_biplane_the_trainer_and_the_fighter_each_as_itself() {
     // The fighter's approach is shorter by its speed.
     assert_eq!(approaches[0], tuning.approach_frames(1));
     assert!(approaches[2] < approaches[1] * 3 / 4, "{approaches:?}");
+}
+
+#[test]
+fn rounds_four_to_six_fly_the_turboprop_the_cargo_plane_and_the_bomber_each_larger() {
+    let tuning = Tuning::default();
+    assert_eq!(
+        [4, 5, 6, 7].map(|round| tuning.plane(round).0),
+        [TURBOPROP, CARGO, BOMBER, BOMBER],
+        "the run as it ships"
+    );
+    // Each is longer, wider across its wings and heavier than the last.
+    let span = |model: &PlaneModel| model.wing_points().iter().map(|point| point.y.abs()).fold(0.0, f32::max);
+    let run = [FIGHTER, TURBOPROP, CARGO, BOMBER];
+    for pair in run.windows(2) {
+        assert!(pair[1].size.x > pair[0].size.x + 20.0, "{} after {}", pair[1].name, pair[0].name);
+        assert!(span(&pair[1]) > span(&pair[0]), "{} after {}", pair[1].name, pair[0].name);
+        assert!(tuning.plane_of(pair[1].name).mass > tuning.plane_of(pair[0].name).mass, "{}", pair[1].name);
+    }
+    for model in [TURBOPROP, CARGO, BOMBER] {
+        let mut world = World::new(1, tuned("round", &[model.name]));
+        let player = world.player_mass();
+        let numbers = *world.flying().1;
+        while world.phase != Phase::Approach {
+            fly(&mut world, 1, |_| Input::NONE);
+        }
+        assert_eq!(world.banner(0).as_deref(), Some(call(&model)));
+        while world.phase == Phase::Approach {
+            let plane = world.plane().expect("it flies");
+            let hook = world.hook().expect("it has a hook");
+            assert!((hook - plane.pos - model.hook).length() < 0.01, "{}", model.name);
+            fly(&mut world, 1, |_| Input::NONE);
+        }
+        let plane = world.plane().expect("it rolls");
+        let mass = world.plane_mass().expect("it is a body");
+        assert!((mass - numbers.mass * player).abs() < mass * 0.01, "{}: {mass}", model.name);
+        assert!((plane.pos.z - touchdown(&model).z).abs() < 1.0, "{}: {:?}", model.name, plane.pos);
+        assert!((plane.vel.x - numbers.speed).abs() < 15.0, "{}: {:?}", model.name, plane.vel);
+        // Its hook rides low enough to snag a wire.
+        let hook = world.hook().expect("it has a hook");
+        assert!(hook.z < world.tuning.wire_snag, "{}: its hook at {hook:?}", model.name);
+    }
 }
 
 #[test]

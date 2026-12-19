@@ -6,12 +6,14 @@
 //! `cargo sim run --set start=hangar --input "wait:30" --shot end` is the
 //! picture, and `cargo play` with that line in `tuning.toml` the walk.
 
+use std::f32::consts::PI;
+
 use engine::prelude::*;
 use engine::trig;
 
 use crate::models::{
-    ANCHOR_RING, BIPLANE, CRATE_TOP, FAN_FRAMES, FIGHTER, PROP_FRAMES, ROTOR_FRAMES, SLING_AT,
-    TRAINER, draw_fan, draw_harpoon, draw_heli, draw_plane, draw_plunger, spin,
+    ANCHOR_RING, CRATE_TOP, FAN_FRAMES, PLANES, PROP_FRAMES, ROTOR_FRAMES, SLING_AT, draw_fan,
+    draw_harpoon, draw_heli, draw_plane, draw_plunger, spin,
 };
 use crate::draw_line;
 
@@ -20,18 +22,23 @@ use crate::draw_line;
 pub const HELI: Vec3 = vec3(300.0, 16.0, 84.0);
 const SLUNG: f32 = 44.0;
 
-/// The planes, each where its wheels stand, and the turn it is parked at.
-const PARKED: [(Vec3, f32); 3] = [
+/// The planes, each where its wheels stand, and the turn it is parked at: the
+/// three small ones ahead of the player at the start, astern, and the three
+/// large ones behind them, toward the bow.
+const PARKED: [(Vec3, f32); 6] = [
     (vec3(330.0, -78.0, 0.0), 0.5),
     (vec3(214.0, 92.0, 0.0), -0.45),
     (vec3(196.0, -84.0, 0.0), 0.4),
+    (vec3(640.0, -50.0, 0.0), -0.35),
+    (vec3(860.0, -40.0, 0.0), 0.2),
+    (vec3(1080.0, 10.0, 0.0), PI - 0.1),
 ];
 
 /// Everything of the hangar, at step `frame`.
 pub fn draw(d: &mut DrawList, frame: u32) {
     // The planes: the biplane's propeller turning, the others' still.
-    let turning = [spin(frame, PROP_FRAMES), 0.6, 0.3];
-    for (index, model) in [BIPLANE, TRAINER, FIGHTER].iter().enumerate() {
+    let turning = [spin(frame, PROP_FRAMES), 0.6, 0.3, 0.2, 0.9, 0.5];
+    for (index, model) in PLANES.iter().enumerate() {
         let (at, heading) = PARKED[index];
         let pos = at + vec3(0.0, 0.0, model.size.z / 2.0);
         draw_plane(d, model, pos, Turn3::about_z(heading), turning[index], 100 + index as u32);

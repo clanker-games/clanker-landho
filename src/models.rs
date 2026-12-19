@@ -15,8 +15,9 @@ const ASIDE: Vec3 = vec3(0.0, 1.0, 0.0);
 
 /// A plane: its solid, which faces +x with its origin at the middle of the
 /// box its body is, the solid that casts its shadow, the box, where its
-/// landing hook is from that middle, its propeller's solid and place, and its
-/// wings, which are a body of their own welded to the box.
+/// landing hook is from that middle, its propellers' solid and where each
+/// is, on the nose or on the wings, and its wings, which are a body of their
+/// own welded to the box.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PlaneModel {
     pub name: &'static str,
@@ -24,7 +25,7 @@ pub struct PlaneModel {
     pub size: Vec3,
     pub hook: Vec3,
     pub prop: &'static str,
-    pub nose: Vec3,
+    pub props: &'static [Vec3],
     pub wings: &'static [WingRing],
 }
 
@@ -76,7 +77,7 @@ pub const BIPLANE: PlaneModel = PlaneModel {
     size: vec3(96.0, 24.0, 24.0),
     hook: vec3(-46.0, 0.0, -8.0),
     prop: "prop2",
-    nose: vec3(46.0, 0.0, 2.0),
+    props: &[vec3(46.0, 0.0, 2.0)],
     wings: &[
         // The lower wing's tips and root, a little raised at the tips.
         ring(-36.0, 22.0, 15.0, -2.5, 2.6),
@@ -88,14 +89,14 @@ pub const BIPLANE: PlaneModel = PlaneModel {
     ],
 };
 
-/// Round 2's and round 3's, which no round flies yet.
+/// Round 2's prop trainer and round 3's prop fighter.
 pub const TRAINER: PlaneModel = PlaneModel {
     name: "trainer",
     shadow: "trainer_shadow",
     size: vec3(112.0, 28.0, 28.0),
     hook: vec3(-54.0, 0.0, -9.0),
     prop: "prop2",
-    nose: vec3(53.0, 0.0, 1.5),
+    props: &[vec3(53.0, 0.0, 1.5)],
     wings: &[
         ring(-48.0, 17.0, 14.0, -1.5, 3.2),
         ring(0.0, 23.0, 25.0, -7.0, 3.2),
@@ -108,14 +109,67 @@ pub const FIGHTER: PlaneModel = PlaneModel {
     size: vec3(128.0, 28.0, 30.0),
     hook: vec3(-61.0, 0.0, -10.0),
     prop: "prop3",
-    nose: vec3(60.0, 0.0, 1.0),
+    props: &[vec3(60.0, 0.0, 1.0)],
     wings: &[
         ring(-56.0, 20.0, 12.0, 0.0, 3.2),
         ring(0.0, 31.0, 32.0, -7.0, 3.2),
         ring(56.0, 20.0, 12.0, 0.0, 3.2),
     ],
 };
-pub const PLANES: [PlaneModel; 3] = [BIPLANE, TRAINER, FIGHTER];
+/// Round 4's regional turboprop, round 5's cargo plane and round 6's bomber,
+/// each noticeably larger than the last, with its engines on its wings. Their
+/// wings are high, over the crew's heads; the bomber's reach past the island's
+/// side, so it must be stopped short of it.
+pub const TURBOPROP: PlaneModel = PlaneModel {
+    name: "turboprop",
+    shadow: "turboprop_shadow",
+    size: vec3(168.0, 30.0, 36.0),
+    hook: vec3(-82.0, 0.0, -14.0),
+    prop: "prop4",
+    props: &[vec3(40.0, -30.0, 12.0), vec3(40.0, 30.0, 12.0)],
+    wings: &[
+        ring(-88.0, 20.0, 14.0, 16.5, 3.4),
+        ring(0.0, 27.0, 24.0, 17.0, 3.4),
+        ring(88.0, 20.0, 14.0, 16.5, 3.4),
+    ],
+};
+pub const CARGO: PlaneModel = PlaneModel {
+    name: "cargo",
+    shadow: "cargo_shadow",
+    size: vec3(212.0, 40.0, 46.0),
+    hook: vec3(-103.0, 0.0, -16.0),
+    prop: "prop4",
+    props: &[
+        vec3(50.0, -74.0, 17.0),
+        vec3(50.0, -36.0, 17.0),
+        vec3(50.0, 36.0, 17.0),
+        vec3(50.0, 74.0, 17.0),
+    ],
+    wings: &[
+        ring(-100.0, 18.0, 16.0, 21.0, 4.0),
+        ring(0.0, 28.0, 34.0, 22.0, 4.0),
+        ring(100.0, 18.0, 16.0, 21.0, 4.0),
+    ],
+};
+pub const BOMBER: PlaneModel = PlaneModel {
+    name: "bomber",
+    shadow: "bomber_shadow",
+    size: vec3(236.0, 40.0, 42.0),
+    hook: vec3(-113.0, 0.0, -12.0),
+    prop: "prop4",
+    props: &[
+        vec3(60.0, -84.0, 8.0),
+        vec3(60.0, -42.0, 8.0),
+        vec3(60.0, 42.0, 8.0),
+        vec3(60.0, 84.0, 8.0),
+    ],
+    wings: &[
+        ring(-128.0, 16.0, 14.0, 13.0, 5.0),
+        ring(0.0, 34.0, 40.0, 12.0, 5.0),
+        ring(128.0, 16.0, 14.0, 13.0, 5.0),
+    ],
+};
+pub const PLANES: [PlaneModel; 6] = [BIPLANE, TRAINER, FIGHTER, TURBOPROP, CARGO, BOMBER];
 
 /// On the helicopter, from its origin on the ground under its mast: where its
 /// rotor turns, where its tail rotor does, and the hook a load hangs from.
@@ -172,10 +226,14 @@ const PITCH_UP: f32 = -1.0;
 pub fn draw_plane(d: &mut DrawList, model: &PlaneModel, pos: Vec3, turn: Turn3, spin: f32, id: u32) {
     d.solid(model.shadow, pos).orient(turn).tag("plane", id);
     d.solid(model.name, pos).orient(turn).no_shadow().tag("plane", id);
-    d.solid(model.prop, pos + turn.apply(model.nose))
-        .orient(turn * Turn3::about(AHEAD, spin))
-        .no_shadow()
-        .tag("plane", id);
+    for (index, at) in model.props.iter().enumerate() {
+        // Each engine a little out of step with the next.
+        let spin = spin + index as f32 * 0.7;
+        d.solid(model.prop, pos + turn.apply(*at))
+            .orient(turn * Turn3::about(AHEAD, spin))
+            .no_shadow()
+            .tag("plane", id);
+    }
 }
 
 /// The helicopter with its origin at `pos`, facing `heading`, its rotors

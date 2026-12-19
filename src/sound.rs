@@ -65,7 +65,10 @@ pub fn of(event: &Event, seat: u32) -> Option<&'static str> {
         Event::Tripped { .. } => Some("tripped"),
         Event::Shot { .. } | Event::ShotAcross { .. } => Some("shot"),
         Event::Stuck { .. } => Some("stick"),
-        Event::TiedAcross { .. } => Some("tie_across"),
+        // An arresting wire snagged thrums taut as a line tied across does,
+        // and one that parts whips back as a missed shot does.
+        Event::TiedAcross { .. } | Event::Snagged { .. } => Some("tie_across"),
+        Event::Parted { .. } => Some("reel_back"),
         // Only the player whose plunger it is hears it come back.
         Event::Missed { seat: who } => own(who).then_some("reel_back"),
         Event::Dropped { seat: who } => own(who).then_some("unstick"),

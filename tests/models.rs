@@ -89,7 +89,7 @@ fn every_mesh_is_a_closed_solid_but_the_shadows_sheets() {
         let open = mesh.open_edges();
         assert!(open.is_empty(), "{} has open edges: {open:?}", mesh.name());
     }
-    assert_eq!((count, shadows), (26, PLANES.len()));
+    assert_eq!((count, shadows), (33, PLANES.len()));
 }
 
 #[test]
@@ -136,12 +136,20 @@ fn each_plane_sits_in_its_box_with_its_hook_and_its_propeller() {
         let hook = plane.hook;
         assert!(hook.x - 2.0 <= low[0] + 3.0 && hook.x > low[0] - 0.5, "{}: {hook:?}", plane.name);
         assert!(hook.z > low[2] && hook.z < 0.0, "{}: {hook:?}", plane.name);
-        // The propeller is on the nose, and its blades clear the ground.
+        // A single propeller is on the nose, and several are on the wings,
+        // ahead of the plane's middle; each one's blades clear the ground.
         let prop = assets.mesh(plane.prop).expect(plane.prop);
         let (prop_low, _) = prop.bounds();
         let reach = prop_low[1].abs().max(prop_low[2].abs());
-        assert!((plane.nose.x - high[0]).abs() < 0.5, "{}: {:?}", plane.name, plane.nose);
-        assert!(plane.nose.z - reach > low[2], "{}: its propeller hits the deck", plane.name);
+        assert!(!plane.props.is_empty(), "{}", plane.name);
+        for at in plane.props {
+            if plane.props.len() == 1 {
+                assert!((at.x - high[0]).abs() < 0.5, "{}: {at:?}", plane.name);
+            } else {
+                assert!(at.x > 0.0 && at.x < high[0] && at.y.abs() + reach < high[1], "{}: {at:?}", plane.name);
+            }
+            assert!(at.z - reach > low[2], "{}: a propeller hits the deck", plane.name);
+        }
     }
 }
 

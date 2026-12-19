@@ -7,7 +7,7 @@
 use engine::prelude::*;
 use landho::models::PLANES;
 use landho::{
-    DECK, Event, FIRE, LINK_IDS, PLANE, PLAYER, PLAYER_RADIUS, PLUNGER, Phase, Plunger, RING_IDS,
+    DECK, Event, FIRE, LINK_IDS, PLANE, PLAYER, PLAYER_HEIGHT, PLAYER_RADIUS, PLUNGER, Phase, Plunger, RING_IDS,
     RING_SPOTS, SEATS, SPOTS, TIE, Tuning, World,
 };
 
@@ -70,28 +70,37 @@ fn reticle_name(world: &World) -> Option<String> {
 
 #[test]
 fn every_start_spot_is_clear_of_the_widest_wings_and_a_crew_waiting_there_is_not_knocked() {
+    // A wing low enough to hit a player standing, with room for the figure's
+    // helmet over the capsule, reaches no start spot; the large planes' high
+    // wings pass over the crew's heads.
+    let head_room = PLAYER_HEIGHT + 6.0;
     let reach = (PLANES.iter())
-        .flat_map(|plane| plane.wing_points())
-        .map(|point| point.y.abs())
+        .flat_map(|plane| plane.wing_points().into_iter().map(move |point| (plane, point)))
+        .filter(|(plane, point)| point.z + plane.size.z / 2.0 < head_room)
+        .map(|(_, point)| point.y.abs())
         .fold(0.0f32, f32::max);
+    assert!(reach >= 56.0, "the fighter's wings reach {reach}");
     for (seat, spot) in SPOTS.iter().enumerate() {
         assert!(spot.y.abs() - PLAYER_RADIUS > reach + 4.0, "seat {seat} at {spot:?}, wings reach {reach}");
     }
-    // A crew of six stands at its starts while the fighter, the widest, comes
-    // in and rolls the length of the deck.
-    let tuning = Tuning {
-        run: vec!["fighter".to_string()],
-        ..tuned()
-    };
-    let mut world = World::new(1, tuning);
-    let mut events = Vec::new();
-    for _ in 0..900 {
-        let mut step = Vec::new();
-        world.step_players(&[Input::NONE; SEATS], &mut step);
-        events.extend(step);
+    // A crew of six stands at its starts while the fighter, the widest low
+    // wing, and the bomber, the widest high one, come in and roll the length
+    // of the deck.
+    for plane in ["fighter", "bomber"] {
+        let tuning = Tuning {
+            run: vec![plane.to_string()],
+            ..tuned()
+        };
+        let mut world = World::new(1, tuning);
+        let mut events = Vec::new();
+        for _ in 0..900 {
+            let mut step = Vec::new();
+            world.step_players(&[Input::NONE; SEATS], &mut step);
+            events.extend(step);
+        }
+        assert!(events.contains(&Event::Touchdown), "{plane}: {events:?}");
+        assert!(!events.iter().any(|event| matches!(event, Event::Knocked { .. })), "{plane}: {events:?}");
     }
-    assert!(events.contains(&Event::Touchdown), "{events:?}");
-    assert!(!events.iter().any(|event| matches!(event, Event::Knocked { .. })), "{events:?}");
 }
 
 /// A player at their start who ties on at frame 431, as the plane rolls by,
