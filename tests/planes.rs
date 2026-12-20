@@ -1,12 +1,13 @@
 //! The run's planes, a round each: the biplane, the prop trainer, the prop
-//! fighter, the turboprop, the cargo plane and the bomber, and the bomber
-//! again after them. Each flies as its own model,
+//! fighter, the spitfire, the turboprop, the cargo plane and the bomber, and
+//! the bomber again after them. Each flies as its own model,
 //! with its own box, hook, wings, mass, speed, value and call; the trainer is
 //! too heavy for one player bare-handed and a light anchor holds it; the
-//! fighter comes in faster, and only a heavy anchor holds it.
+//! fighter comes in faster, and only a heavy anchor holds it; the spitfire
+//! faster still, and a heavy anchor's line pops off its body.
 
 use engine::prelude::*;
-use landho::models::{BIPLANE, BOMBER, CARGO, FIGHTER, PlaneModel, TRAINER, TURBOPROP};
+use landho::models::{BIPLANE, BOMBER, CARGO, FIGHTER, PlaneModel, SPITFIRE, TRAINER, TURBOPROP};
 use landho::{
     BUTTON_AT, COMPUTER_AT, Event, FIRE, Item, LIVES, PLANE, PLAYER, Phase, Plunger, TIE, Tuning,
     World, call, touchdown,
@@ -67,6 +68,7 @@ fn tuned(start: &str, run: &[&str]) -> Tuning {
     (tuning.biplane.mass, tuning.biplane.speed, tuning.biplane.value) = (10.0, 200.0, 1000);
     (tuning.trainer.mass, tuning.trainer.speed, tuning.trainer.value) = (28.0, 200.0, 1500);
     (tuning.fighter.mass, tuning.fighter.speed, tuning.fighter.value) = (12.0, 280.0, 2000);
+    (tuning.spitfire.mass, tuning.spitfire.speed, tuning.spitfire.value) = (10.0, 330.0, 2500);
     tuning
 }
 
@@ -208,11 +210,11 @@ fn a_run_flies_the_biplane_the_trainer_and_the_fighter_each_as_itself() {
 }
 
 #[test]
-fn rounds_four_to_six_fly_the_turboprop_the_cargo_plane_and_the_bomber_each_larger() {
+fn rounds_five_to_seven_fly_the_turboprop_the_cargo_plane_and_the_bomber_each_larger() {
     let tuning = Tuning::default();
     assert_eq!(
-        [4, 5, 6, 7].map(|round| tuning.plane(round).0),
-        [TURBOPROP, CARGO, BOMBER, BOMBER],
+        [4, 5, 6, 7, 8].map(|round| tuning.plane(round).0),
+        [SPITFIRE, TURBOPROP, CARGO, BOMBER, BOMBER],
         "the run as it ships"
     );
     // Each is longer, wider across its wings and heavier than the last.
@@ -277,4 +279,51 @@ fn the_fighter_runs_a_light_anchor_off_the_bow_and_a_heavy_one_holds_it() {
         panic!("not caught: {heavy:?}");
     };
     assert!(paid > 1500, "paid {paid}");
+}
+
+#[test]
+fn the_spitfire_comes_in_smaller_and_faster_than_the_fighter_and_pops_a_heavy_anchor_off_its_body() {
+    // It flies as itself: its model's hook, its mass, its wheels on the deck
+    // and its speed, called by the pilot.
+    let tuning = tuned("round", &["spitfire"]);
+    let mut world = World::new(1, tuning.clone());
+    let player = world.player_mass();
+    let numbers = *world.flying().1;
+    assert_eq!(world.flying().0, SPITFIRE);
+    while world.phase != Phase::Approach {
+        fly(&mut world, 1, |_| Input::NONE);
+    }
+    assert_eq!(world.banner(0).as_deref(), Some(call(&SPITFIRE)));
+    while world.phase == Phase::Approach {
+        let plane = world.plane().expect("it flies");
+        let hook = world.hook().expect("it has a hook");
+        assert!((hook - plane.pos - SPITFIRE.hook).length() < 0.01);
+        fly(&mut world, 1, |_| Input::NONE);
+    }
+    let plane = world.plane().expect("it rolls");
+    let mass = world.plane_mass().expect("it is a body");
+    assert!((mass - numbers.mass * player).abs() < mass * 0.01, "{mass}");
+    assert!((plane.pos.z - touchdown(&SPITFIRE).z).abs() < 1.0, "{:?}", plane.pos);
+    assert!((plane.vel.x - numbers.speed).abs() < 15.0, "{:?}", plane.vel);
+    let hook = world.hook().expect("it has a hook");
+    assert!(hook.z < world.tuning.wire_snag, "its hook at {hook:?}");
+
+    // Smaller and lighter than the fighter, faster, so its approach is the
+    // shortest yet, and it pays more.
+    let fighter = tuning.plane_of("fighter");
+    assert!(SPITFIRE.size.x < FIGHTER.size.x && numbers.mass < fighter.mass);
+    assert!(numbers.speed > fighter.speed + 30.0 && numbers.value > fighter.value);
+    let both = tuned("round", &["fighter", "spitfire"]);
+    let (spitfire, fighter) = (both.approach_frames(2), both.approach_frames(1));
+    assert!(spitfire + 12 < fighter, "the spitfire's approach {spitfire} frames, the fighter's {fighter}");
+
+    // Bare-handed it is lost, and so with a light anchor. A heavy anchor,
+    // which holds the fighter, is tied to its body by suction, and the
+    // spitfire yanks it off and runs off the bow.
+    assert_eq!(ending(&bare_handed("spitfire")), Some(Event::Lost));
+    let (light, _) = anchored("spitfire", false);
+    assert_eq!(ending(&light), Some(Event::Lost), "{light:?}");
+    let (heavy, _) = anchored("spitfire", true);
+    assert!(heavy.iter().any(|(_, event)| matches!(event, Event::Popped { .. })), "{heavy:?}");
+    assert_eq!(ending(&heavy), Some(Event::Lost), "{heavy:?}");
 }

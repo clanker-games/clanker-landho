@@ -16,8 +16,9 @@ const ASIDE: Vec3 = vec3(0.0, 1.0, 0.0);
 /// A plane: its solid, which faces +x with its origin at the middle of the
 /// box its body is, the solid that casts its shadow, the box, where its
 /// landing hook is from that middle, its propellers' solid and where each
-/// is, on the nose or on the wings, and its wings, which are a body of their
-/// own welded to the box.
+/// is, on the nose or on the wings, its wings, which are a body of their own
+/// welded to the box, and its trim, a solid of markings drawn over it, if it
+/// has one.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PlaneModel {
     pub name: &'static str,
@@ -27,6 +28,7 @@ pub struct PlaneModel {
     pub prop: &'static str,
     pub props: &'static [Vec3],
     pub wings: &'static [WingRing],
+    pub trim: Option<&'static str>,
 }
 
 /// A cut across a wing as `examples/models` lofts it: `y` along the span,
@@ -87,6 +89,7 @@ pub const BIPLANE: PlaneModel = PlaneModel {
         ring(-40.0, 28.0, 19.0, 17.5, 2.6),
         ring(40.0, 28.0, 19.0, 17.5, 2.6),
     ],
+    trim: None,
 };
 
 /// Round 2's prop trainer and round 3's prop fighter.
@@ -102,6 +105,7 @@ pub const TRAINER: PlaneModel = PlaneModel {
         ring(0.0, 23.0, 25.0, -7.0, 3.2),
         ring(48.0, 17.0, 14.0, -1.5, 3.2),
     ],
+    trim: None,
 };
 pub const FIGHTER: PlaneModel = PlaneModel {
     name: "fighter",
@@ -115,8 +119,31 @@ pub const FIGHTER: PlaneModel = PlaneModel {
         ring(0.0, 31.0, 32.0, -7.0, 3.2),
         ring(56.0, 20.0, 12.0, 0.0, 3.2),
     ],
+    trim: None,
 };
-/// Round 4's regional turboprop, round 5's cargo plane and round 6's bomber,
+/// Round 4's spitfire, a fighter after the British one: smaller and faster
+/// than the prop fighter, its elliptical wing low enough to knock a player.
+pub const SPITFIRE: PlaneModel = PlaneModel {
+    name: "spitfire",
+    shadow: "spitfire_shadow",
+    size: vec3(104.0, 26.0, 28.0),
+    hook: vec3(-51.0, 0.0, -9.0),
+    prop: "prop3",
+    props: &[vec3(52.0, 0.0, 1.5)],
+    wings: &[
+        ring(-54.0, 14.5, 5.0, -1.1, 3.0),
+        ring(-48.0, 17.1, 13.7, -1.7, 3.0),
+        ring(-38.0, 19.4, 21.3, -2.6, 3.0),
+        ring(-22.0, 21.2, 27.4, -4.0, 3.0),
+        ring(0.0, 22.0, 30.0, -6.0, 3.0),
+        ring(22.0, 21.2, 27.4, -4.0, 3.0),
+        ring(38.0, 19.4, 21.3, -2.6, 3.0),
+        ring(48.0, 17.1, 13.7, -1.7, 3.0),
+        ring(54.0, 14.5, 5.0, -1.1, 3.0),
+    ],
+    trim: Some("spitfire_trim"),
+};
+/// Round 5's regional turboprop, round 6's cargo plane and round 7's bomber,
 /// each noticeably larger than the last, with its engines on its wings. Their
 /// wings are high, over the crew's heads; the bomber's reach past the island's
 /// side, so it must be stopped short of it.
@@ -132,6 +159,7 @@ pub const TURBOPROP: PlaneModel = PlaneModel {
         ring(0.0, 27.0, 24.0, 17.0, 3.4),
         ring(88.0, 20.0, 14.0, 16.5, 3.4),
     ],
+    trim: None,
 };
 pub const CARGO: PlaneModel = PlaneModel {
     name: "cargo",
@@ -150,6 +178,7 @@ pub const CARGO: PlaneModel = PlaneModel {
         ring(0.0, 28.0, 34.0, 22.0, 4.0),
         ring(100.0, 18.0, 16.0, 21.0, 4.0),
     ],
+    trim: None,
 };
 pub const BOMBER: PlaneModel = PlaneModel {
     name: "bomber",
@@ -168,8 +197,9 @@ pub const BOMBER: PlaneModel = PlaneModel {
         ring(0.0, 34.0, 40.0, 12.0, 5.0),
         ring(128.0, 16.0, 14.0, 13.0, 5.0),
     ],
+    trim: None,
 };
-pub const PLANES: [PlaneModel; 6] = [BIPLANE, TRAINER, FIGHTER, TURBOPROP, CARGO, BOMBER];
+pub const PLANES: [PlaneModel; 7] = [BIPLANE, TRAINER, FIGHTER, SPITFIRE, TURBOPROP, CARGO, BOMBER];
 
 /// On the helicopter, from its origin on the ground under its mast: where its
 /// rotor turns, where its tail rotor does, and the hook a load hangs from.
@@ -226,6 +256,9 @@ const PITCH_UP: f32 = -1.0;
 pub fn draw_plane(d: &mut DrawList, model: &PlaneModel, pos: Vec3, turn: Turn3, spin: f32, id: u32) {
     d.solid(model.shadow, pos).orient(turn).tag("plane", id);
     d.solid(model.name, pos).orient(turn).no_shadow().tag("plane", id);
+    if let Some(trim) = model.trim {
+        d.solid(trim, pos).orient(turn).no_shadow().tag("plane", id);
+    }
     for (index, at) in model.props.iter().enumerate() {
         // Each engine a little out of step with the next.
         let spin = spin + index as f32 * 0.7;

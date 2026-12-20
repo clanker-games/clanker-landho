@@ -57,6 +57,7 @@ fn tuned(run: &[&str]) -> Tuning {
         ..Tuning::default()
     };
     (tuning.biplane.mass, tuning.biplane.speed, tuning.biplane.value) = (10.0, 200.0, 1000);
+    (tuning.spitfire.mass, tuning.spitfire.speed, tuning.spitfire.value) = (10.0, 330.0, 2500);
     (tuning.turboprop.mass, tuning.turboprop.speed, tuning.turboprop.value) = (40.0, 250.0, 3000);
     (tuning.cargo.mass, tuning.cargo.speed, tuning.cargo.value) = (70.0, 240.0, 4000);
     (tuning.bomber.mass, tuning.bomber.speed, tuning.bomber.value) = (110.0, 220.0, 6000);
@@ -348,7 +349,7 @@ fn what_wires_hold() {
         &[100.0, 225.0, 350.0, 475.0],
         &[6.0, 100.0, 225.0, 350.0, 475.0],
     ];
-    let planes = std::env::var("PLANES").unwrap_or_else(|_| "biplane trainer fighter turboprop cargo bomber".into());
+    let planes = std::env::var("PLANES").unwrap_or_else(|_| "biplane trainer fighter spitfire turboprop cargo bomber".into());
     for plane in planes.split_whitespace() {
         for at in layouts {
             let tuning = Tuning {
@@ -398,5 +399,23 @@ fn wires_and_parachutes_add_up_against_the_bomber() {
     assert!(
         matches!(cargo.end, Some(Event::Caught { damage, .. }) if damage < 0.02),
         "{cargo:?}"
+    );
+}
+
+#[test]
+fn one_wire_or_one_parachute_holds_the_spitfire() {
+    // Untouched it runs off the bow; its hook snags one wire, which holds it,
+    // and one chute on its tail stops it too.
+    let bare = try_wires(tuned(&["spitfire"]), &[]);
+    assert_eq!(bare.end, Some(Event::Lost), "{bare:?}");
+    let wire = try_wires(tuned(&["spitfire"]), &[225.0]);
+    assert!(
+        wire.snagged == 1 && wire.parted == 0 && matches!(wire.end, Some(Event::Caught { damage, .. }) if damage < 0.02),
+        "{wire:?}"
+    );
+    let chute = try_with(tuned(&["spitfire"]), &[], 1);
+    assert!(
+        matches!(chute.end, Some(Event::Caught { damage, .. }) if damage < 0.02),
+        "{chute:?}"
     );
 }

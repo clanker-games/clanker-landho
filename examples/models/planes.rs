@@ -1,4 +1,4 @@
-//! The planes of a run's first six rounds (docs/design.md, "A run") and
+//! The planes of a run's first seven rounds (docs/design.md, "A run") and
 //! their propellers. Each faces +x with its origin at the middle of the box
 //! its body is, which `src/models.rs` has, its wheels on that box's floor.
 
@@ -316,6 +316,190 @@ pub fn fighter() -> Solid {
     s
 }
 
+/// The spitfire's wing, an ellipse from tip to tip about a spar straight
+/// across at x 13, three tenths of each chord ahead of it: `(y, lead, chord,
+/// z)`, rising a little to the tips.
+const SPITFIRE_WING: [(f32, f32, f32, f32); 9] = [
+    (-54.0, 14.5, 5.0, -1.1),
+    (-48.0, 17.1, 13.7, -1.7),
+    (-38.0, 19.4, 21.3, -2.6),
+    (-22.0, 21.2, 27.4, -4.0),
+    (0.0, 22.0, 30.0, -6.0),
+    (22.0, 21.2, 27.4, -4.0),
+    (38.0, 19.4, 21.3, -2.6),
+    (48.0, 17.1, 13.7, -1.7),
+    (54.0, 14.5, 5.0, -1.1),
+];
+/// Coarser, for its shadow: chords between these lie inside the ellipse.
+const SPITFIRE_WING_SHADOW: [(f32, f32, f32, f32); 5] = [
+    SPITFIRE_WING[0],
+    SPITFIRE_WING[2],
+    SPITFIRE_WING[4],
+    SPITFIRE_WING[6],
+    SPITFIRE_WING[8],
+];
+const SPITFIRE_TAIL: [(f32, f32, f32, f32); 5] = [
+    (-18.0, -43.9, 3.5, 4.0),
+    (-11.0, -41.7, 11.1, 4.0),
+    (0.0, -40.8, 14.0, 4.0),
+    (11.0, -41.7, 11.1, 4.0),
+    (18.0, -43.9, 3.5, 4.0),
+];
+const SPITFIRE_TAIL_SHADOW: [(f32, f32, f32, f32); 3] = [SPITFIRE_TAIL[0], SPITFIRE_TAIL[2], SPITFIRE_TAIL[4]];
+/// A rounded fin, its rudder past the tail post.
+const SPITFIRE_FIN: [(f32, f32); 6] = [(-36.0, 6.0), (-44.0, 14.0), (-48.0, 19.0), (-52.0, 21.0), (-55.5, 18.0), (-55.5, 3.0)];
+/// Its fuselage's cuts, `(x, half, low, high, cut)` as [`hull`] takes them,
+/// from the cowl back to the tail post.
+const SPITFIRE_BODY: [(f32, f32, f32, f32, f32); 6] = [
+    (46.0, 4.5, -3.5, 6.0, 1.8),
+    (30.0, 6.0, -6.0, 7.5, 2.5),
+    (12.0, 7.0, -7.0, 9.0, 3.0),
+    (-14.0, 6.0, -6.0, 8.5, 3.0),
+    (-32.0, 3.5, -2.5, 7.5, 2.0),
+    (-52.0, 1.0, 1.5, 6.0, 0.5),
+];
+
+/// The spitfire's fuselage cut at `x`, between two of its cuts: `(half, low,
+/// high, cut)`.
+fn spitfire_body_at(x: f32) -> (f32, f32, f32, f32) {
+    let after = SPITFIRE_BODY.iter().position(|cut| cut.0 <= x).unwrap_or(SPITFIRE_BODY.len() - 1).max(1);
+    let (a, b) = (SPITFIRE_BODY[after - 1], SPITFIRE_BODY[after]);
+    let t = ((a.0 - x) / (a.0 - b.0)).clamp(0.0, 1.0);
+    let mix = |p: f32, q: f32| p + (q - p) * t;
+    (mix(a.1, b.1), mix(a.2, b.2), mix(a.3, b.3), mix(a.4, b.4))
+}
+
+pub fn spitfire_shadow() -> Solid {
+    shadow(
+        "spitfire_shadow",
+        "What casts the spitfire's shadow, drawn inside it at the same place: open\n\
+         sheets, never seen.",
+        &[(44.0, 3.5, -2.5, 5.0), (12.0, 5.5, -5.5, 8.0), (-50.0, 0.8, 2.0, 5.5)],
+        &[&SPITFIRE_WING_SHADOW, &SPITFIRE_TAIL_SHADOW],
+        &[(0.0, &SPITFIRE_FIN)],
+    )
+}
+
+pub fn spitfire() -> Solid {
+    let mut s = Solid::new(
+        "spitfire",
+        "Round 4's spitfire, a fighter after the British one, in a box 104 by 26\n\
+         by 28: its origin the box's middle, its wheels at -14, its hook at\n\
+         (-51, 0, -9), its propeller, prop3, at (52, 0, 1.5). Its elliptical\n\
+         wing reaches 54 each way. Its roundels, sky band and exhausts are\n\
+         spitfire_trim, drawn over it.",
+    );
+    // The fuselage in a camouflage of grey and earth over a pale belly:
+    // round each cut the belly, its chamfer, the right side, its chamfer,
+    // the spine, and the left the same way back.
+    let rings: Vec<Vec<P>> = (SPITFIRE_BODY.iter())
+        .map(|&(x, half, low, high, cut)| hull(x, half, low, high, cut))
+        .collect();
+    s.patched(
+        &rings,
+        &[
+            &['e', 'e', '2', '2', 'c', 'c', 'c', 'e'],
+            &['e', 'e', 'c', '2', '2', '2', '2', 'e'],
+            &['e', 'e', '2', 'c', 'c', '2', 'c', 'e'],
+            &['e', 'e', 'c', '2', '2', 'c', '2', 'e'],
+            &['e', 'e', '2', 'c', 'c', 'c', '2', 'e'],
+        ],
+        'c',
+    );
+    // A red spinner ahead of the cowl.
+    s.loft(&[round(0, [45.0, 0.0, 1.5], 4.4, 6, 0.5), round(0, [52.0, 0.0, 1.5], 2.4, 6, 0.5)], 'r');
+    // A small bubble of a canopy over the wing's root.
+    s.loft(
+        &[
+            cabin(15.0, 3.6, 2.6, 8.4, 9.0),
+            cabin(8.0, 4.4, 3.0, 8.6, 14.0),
+            cabin(-4.0, 4.4, 3.0, 8.5, 13.5),
+            cabin(-14.0, 3.2, 2.4, 8.2, 8.8),
+        ],
+        'o',
+    );
+    // The wing, its top in patches of the two and its underside pale: round
+    // each cut the leading edge's top, the top twice, then the underside.
+    let wing_rings: Vec<Vec<P>> = (SPITFIRE_WING.iter())
+        .map(|&(y, lead, chord, z)| wing(y, lead, chord, z, 3.0))
+        .collect();
+    let (earth, grey): (&[char], &[char]) = (&['2', '2', '2', 'e', 'e', 'e'], &['c', 'c', 'c', 'e', 'e', 'e']);
+    s.patched(&wing_rings, &[grey, earth, grey, earth, grey, grey, earth, grey], 'e');
+    // The tail: an elliptical tailplane and the fin.
+    wings(&mut s, &SPITFIRE_TAIL, 1.6, 'c');
+    fin(&mut s, &SPITFIRE_FIN, 1.6, '2');
+    // Narrow wheels splayed out from under the wing's root, and a tail wheel.
+    for side in [-1.0, 1.0] {
+        wheel(&mut s, [16.0, 13.0 * side, -10.0], 4.0, 2.4);
+        s.beam([17.0, 7.5 * side, -6.0], [16.0, 11.5 * side, -10.0], 1.4, 1.4, 'b');
+    }
+    wheel(&mut s, [-46.0, 0.0, -12.2], 1.8, 1.4);
+    s.beam([-45.0, 0.0, 1.0], [-46.0, 0.0, -11.5], 1.0, 1.0, 'b');
+    hook(&mut s, [-42.0, 0.0, 0.0], [-51.0, 0.0, -9.0]);
+    s
+}
+
+/// What is painted on the spitfire and stands proud of it, drawn over it
+/// with no shadow: a roundel on each side, blue round white round red in a
+/// yellow ring, one on each wing's top, blue round red, the sky band round
+/// the fuselage ahead of the tail, a radiator under each wing and the exhaust
+/// stacks along the cowl.
+pub fn spitfire_trim() -> Solid {
+    let mut s = Solid::new(
+        "spitfire_trim",
+        "The spitfire's markings, drawn over it at the same place: roundels, a\n\
+         band round its fuselage, its radiators and its exhaust stacks.",
+    );
+    // A roundel on each side of the fuselage, behind the cockpit, standing a
+    // little off its side.
+    let (x, radius) = (-6.0, 3.6);
+    let side = [x - radius, x, x + radius].map(|at| spitfire_body_at(at).0).into_iter().fold(0.0, f32::max);
+    let (_, low, high, _) = spitfire_body_at(x);
+    let z = (low + high) / 2.0;
+    for way in [-1.0, 1.0] {
+        s.roundel(
+            [x, (side + 0.3) * way, z],
+            ([1.0, 0.0, 0.0], [0.0, 0.0, -way]),
+            0.8,
+            &[radius, 3.0, 2.0, 1.0],
+            &['h', 'm', 'j', 'r'],
+        );
+    }
+    // One on the top of each wing, tilted with it.
+    for way in [-1.0f32, 1.0] {
+        let (outer, inner) = (SPITFIRE_WING[2], SPITFIRE_WING[3]);
+        let y = 32.0;
+        let t = (y - inner.0.abs()) / (outer.0.abs() - inner.0.abs());
+        let mix = |p: f32, q: f32| p + (q - p) * t;
+        let (lead, chord, mid) = (mix(inner.1, outer.1), mix(inner.2, outer.2), mix(inner.3, outer.3));
+        let slope = (outer.3 - inner.3) / (outer.0.abs() - inner.0.abs());
+        let along = 1.0 / (1.0 + slope * slope).sqrt();
+        s.roundel(
+            [lead - chord * 0.45, y * way, mid + 1.6],
+            ([1.0, 0.0, 0.0], [0.0, along, slope * along * way]),
+            0.8,
+            &[5.0, 2.2],
+            &['m', 'r'],
+        );
+    }
+    // The sky band, a short sleeve a hair proud of the fuselage.
+    let sleeve = |x: f32| {
+        let (half, low, high, cut) = spitfire_body_at(x);
+        hull(x, half + 0.3, low - 0.3, high + 0.3, cut)
+    };
+    s.loft(&[sleeve(-24.0), sleeve(-29.0)], 'o');
+    // A radiator under each wing.
+    for side in [-1.0, 1.0] {
+        s.block([2.0, 20.0 * side, -6.5], [14.0, 5.0, 3.5], 'd');
+    }
+    // Three exhaust stacks down each side of the cowl, as one dark strip.
+    for way in [-1.0, 1.0] {
+        let (half, _, _, _) = spitfire_body_at(36.0);
+        s.block([36.0, (half + 0.2) * way, 3.0], [12.0, 1.4, 1.4], 'a');
+    }
+    s
+}
+
 const TURBOPROP_WING: [(f32, f32, f32, f32); 5] = [
     (-88.0, 20.0, 14.0, 16.5),
     (-30.0, 26.0, 22.0, 17.0),
@@ -343,7 +527,7 @@ pub fn turboprop_shadow() -> Solid {
 pub fn turboprop() -> Solid {
     let mut s = Solid::new(
         "turboprop",
-        "Round 4's regional turboprop, in a box 168 by 30 by 36: its origin the\n\
+        "Round 5's regional turboprop, in a box 168 by 30 by 36: its origin the\n\
          box's middle, its wheels at -18, its hook at (-82, 0, -14), a propeller,\n\
          prop4, at (40, -30, 12) and at (40, 30, 12). Its high wing reaches 88\n\
          each way, over the crew's heads, and its tail is a T.",
@@ -417,7 +601,7 @@ pub fn cargo_shadow() -> Solid {
 pub fn cargo() -> Solid {
     let mut s = Solid::new(
         "cargo",
-        "Round 5's cargo plane, in a box 212 by 40 by 46: its origin the box's\n\
+        "Round 6's cargo plane, in a box 212 by 40 by 46: its origin the box's\n\
          middle, its wheels at -23, its hook at (-103, 0, -16), four propellers,\n\
          prop4, at x 52 and z 17. Its high wing reaches 100 each way, just\n\
          clear of the island when it rolls down the middle.",
@@ -479,7 +663,7 @@ pub fn bomber_shadow() -> Solid {
 pub fn bomber() -> Solid {
     let mut s = Solid::new(
         "bomber",
-        "Round 6's bomber, in a box 236 by 40 by 42: its origin the box's middle,\n\
+        "Round 7's bomber, in a box 236 by 40 by 42: its origin the box's middle,\n\
          its wheels at -21, its hook at (-113, 0, -12), four propellers, prop4,\n\
          at x 62 and z 8. Its wing reaches 128 each way, over the crew's heads\n\
          and not over the island, and its tail has two fins.",
@@ -603,6 +787,9 @@ pub fn solids() -> Vec<Solid> {
         trainer_shadow(),
         fighter(),
         fighter_shadow(),
+        spitfire(),
+        spitfire_shadow(),
+        spitfire_trim(),
         turboprop(),
         turboprop_shadow(),
         cargo(),

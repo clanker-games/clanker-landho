@@ -1,5 +1,5 @@
 start = "deck"           # where the game starts: "deck", the crew on the deck until someone presses the button by the island; "round", a run from its first round at once, for scripts that time a round from frame 0; or "hangar", every model stood on the deck to walk about and look at
-run = ["biplane", "trainer", "fighter", "turboprop", "cargo", "bomber"] # the plane each round of a run flies, in order, each a table below; every round past the last flies the last again
+run = ["biplane", "trainer", "fighter", "spitfire", "turboprop", "cargo", "bomber"] # the plane each round of a run flies, in order, each a table below; every round past the last flies the last again
 gravity = 400.0           # units a second squared down; 16 units are a meter
 walk_speed = 70.0         # the speed the arrows walk the player toward, units a second
 walk_strength = 1.5       # the most the player pushes itself along by, as a share of its weight
@@ -122,17 +122,22 @@ mass = 12.0
 speed = 280.0
 value = 2000
 
-[turboprop]               # round 4's regional turboprop: larger, its wing high over the crew; one arresting wire parts under it, two hold it
+[spitfire]                # round 4's: smaller and faster than the fighter, so the shortest approach yet
+mass = 10.0
+speed = 330.0
+value = 2500
+
+[turboprop]               # round 5's regional turboprop: larger, its wing high over the crew; one arresting wire parts under it, two hold it
 mass = 40.0
 speed = 250.0
 value = 3000
 
-[cargo]                   # round 5's cargo plane: a wall of mass, its high wing just clear of the island; two wires part under it, three hold it
+[cargo]                   # round 6's cargo plane: a wall of mass, its high wing just clear of the island; two wires part under it, three hold it
 mass = 70.0
 speed = 240.0
 value = 4000
 
-[bomber]                  # round 6's and every round after: the largest, its wing wider than the island is clear of; five wires, one across the stern, stop it short of the island
+[bomber]                  # round 7's and every round after: the largest, its wing wider than the island is clear of; five wires, one across the stern, stop it short of the island
 mass = 110.0
 speed = 220.0
 value = 6000

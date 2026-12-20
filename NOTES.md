@@ -11,6 +11,7 @@ v0.3, dated today, and commits nothing. -->
 
 ## Gameplay
 
+- A new round 4: a Spitfire-style fighter in camouflage and roundels, smaller and faster than the prop fighter, so it arrives sooner. A heavy anchor's line yanks right off its body; an arresting wire, a parachute or a line on its hook will hold it. The turboprop, cargo plane and bomber now come in rounds 5 to 7.
 - A plane that touches the island crumples a wing however slowly it comes, and pays a third less, so the bomber must be stopped short of it.
 - A plane that runs you down now sends you flying: up, tumbling, and off to the side of its path instead of shoved along in front of it. The bigger and faster the plane, the higher and farther you go, and a turboprop, cargo plane or bomber that nothing has slowed yet throws you the length of the runway and off the bow into the sea.
 - Parachutes, $250 at the shop: walk over one to take it, then throw it with C, or LB on a pad. It sticks to whatever it hits, the plane, a teammate or an anchor, and opens behind it once that is moving fast, dragging it to a stop. Several add up, one on a player tied to the plane brakes it through them, and each is used up at the end of the round.

@@ -139,6 +139,45 @@ impl Solid {
         self.cap(&rings[rings.len() - 1], ends);
     }
 
+    /// A loft painted in patches: the stretch from ring `i` to the next takes
+    /// `keys[i]` round its sides as [`Solid::striped`] does, so a pattern
+    /// can change along it, and its two ends `ends`.
+    pub fn patched(&mut self, rings: &[Vec<P>], keys: &[&[char]], ends: char) {
+        assert_eq!(keys.len() + 1, rings.len(), "{}: a patch for each stretch", self.name);
+        for (pair, keys) in rings.windows(2).zip(keys) {
+            self.sides(&pair[0], &pair[1], keys);
+        }
+        self.cap(&rings[0], ends);
+        self.cap(&rings[rings.len() - 1], ends);
+    }
+
+    /// A flat disc painted in rings, a roundel: its face at `middle` across
+    /// the two ways `face` gives, square to each other, facing the way the
+    /// first crossed with the second points, and its back `depth` behind it. Ring `i` reaches `radii[i]` from the middle in `keys[i]`,
+    /// from the rim in, and the last fills the middle.
+    pub fn roundel(&mut self, middle: P, face: (P, P), depth: f32, radii: &[f32], keys: &[char]) {
+        let (across, up) = face;
+        let ring = |at: P, radius: f32| -> Vec<P> {
+            (0..8)
+                .map(|corner| {
+                    let (sin, cos) = sin_cos(std::f32::consts::TAU * (corner as f32 + 0.5) / 8.0);
+                    add(at, add(times(across, radius * cos), times(up, radius * sin)))
+                })
+                .collect()
+        };
+        let back = sub(middle, times(unit(cross(across, up)), depth));
+        let rear = ring(back, radii[0]);
+        self.sides(&ring(middle, radii[0]), &rear, &[keys[0]]);
+        self.cap(&rear, keys[0]);
+        for index in 0..radii.len() {
+            let outer = ring(middle, radii[index]);
+            match radii.get(index + 1) {
+                Some(&inner) => self.sides(&outer, &ring(middle, inner), &[keys[index]]),
+                None => self.tip(&outer, middle, &[keys[index]]),
+            }
+        }
+    }
+
     /// A loft whose stretches from ring to ring take `keys` in turn along
     /// it, its first end the first key and its last the last used.
     pub fn banded(&mut self, rings: &[Vec<P>], keys: &[char]) {

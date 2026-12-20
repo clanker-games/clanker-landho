@@ -378,7 +378,7 @@ fn a_big_plane_nothing_has_braked_throws_a_knocked_player_off_the_bow() {
             assert!(!knock.stood_on_nothing, "the {plane}'s throw from {y} stood them on nothing");
         }
     }
-    for plane in ["trainer", "fighter"] {
+    for plane in ["trainer", "fighter", "spitfire"] {
         assert!(!knocked_by(plane, -4.0, 1.0).overboard, "the {plane} threw them in the sea");
     }
 }

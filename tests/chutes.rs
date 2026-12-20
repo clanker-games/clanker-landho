@@ -413,7 +413,7 @@ fn chuted(tuning: Tuning, count: usize) -> (Option<Event>, f32) {
 #[ignore]
 fn what_chutes_hold() {
     let planes = std::env::var("PLANES")
-        .unwrap_or_else(|_| "biplane trainer fighter turboprop cargo bomber".into());
+        .unwrap_or_else(|_| "biplane trainer fighter spitfire turboprop cargo bomber".into());
     for plane in planes.split_whitespace() {
         for count in [0usize, 1, 2, 3, 4, 6, 8] {
             let tuning = Tuning {

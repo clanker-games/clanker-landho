@@ -146,6 +146,7 @@ pub fn call(model: &PlaneModel) -> &'static str {
     match model.name {
         "trainer" => "INCOMING: PROP TRAINER. A STUDENT.",
         "fighter" => "INCOMING: PROP FIGHTER. IN A HURRY.",
+        "spitfire" => "INCOMING: SPITFIRE. TERRIBLY SORRY.",
         "turboprop" => "INCOMING: REGIONAL TURBOPROP. ROUTINE.",
         "cargo" => "INCOMING: CARGO PLANE. FULLY LOADED.",
         "bomber" => "INCOMING: BOMBER. ALL HANDS.",
@@ -540,6 +541,7 @@ pub struct Tuning {
     pub biplane: PlaneTuning,
     pub trainer: PlaneTuning,
     pub fighter: PlaneTuning,
+    pub spitfire: PlaneTuning,
     pub turboprop: PlaneTuning,
     pub cargo: PlaneTuning,
     pub bomber: PlaneTuning,
@@ -600,6 +602,7 @@ impl Tuning {
         match name {
             "trainer" => &self.trainer,
             "fighter" => &self.fighter,
+            "spitfire" => &self.spitfire,
             "turboprop" => &self.turboprop,
             "cargo" => &self.cargo,
             "bomber" => &self.bomber,
