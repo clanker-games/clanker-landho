@@ -93,6 +93,7 @@ impl World {
             .filter(|good| match good.item {
                 Item::Grenade | Item::Parachute => good.fuse == 0,
                 Item::Pole => !good.planted,
+                Item::Net => true,
                 _ => false,
             })
             .filter(|good| {
@@ -122,6 +123,7 @@ impl World {
             match item {
                 Some(Item::Parachute) => self.crew[seat].chutes += 1,
                 Some(Item::Pole) => self.crew[seat].poles += 1,
+                Some(Item::Net) => self.crew[seat].nets += 1,
                 _ => self.crew[seat].grenades += 1,
             }
             events.push(Event::PickedUp { seat: seat as u32 });

@@ -54,6 +54,7 @@ pub mod chute;
 pub mod fan;
 pub mod grenade;
 pub mod hangar;
+pub mod net;
 pub mod models;
 pub mod pole;
 pub mod ragdoll;
@@ -553,6 +554,10 @@ pub struct Tuning {
     pub pole_reach: f32,
     pub pole_hit: f32,
     pub barricade_hit: f32,
+    pub net_price: u32,
+    pub net_brake: f32,
+    pub net_payout: f32,
+    pub net_hit: f32,
     pub fan_price: u32,
     pub fan_mass: f32,
     pub fan_reach: f32,
@@ -736,6 +741,10 @@ pub struct Wire {
     /// Whether it was strung higher than the hook passes, so the plane ran
     /// into it rather than its hook snagging it.
     pub barricade: bool,
+    /// Whether it is a net hung between two poles, which holds harder and
+    /// longer than a wire and is used once ([`net`]).
+    #[serde(default)]
+    pub net: bool,
     /// Its length as it was tied, and as it has paid out to now: from each
     /// ring to the hook, the two together.
     pub rest: f32,
@@ -802,6 +811,10 @@ pub struct Done {
     pub chute_opened: bool,
     pub planted: bool,
     pub barricaded: bool,
+    #[serde(default)]
+    pub net_hung: bool,
+    #[serde(default)]
+    pub netted: bool,
 }
 
 /// A fact the game emits during a step, with the seat of the player it is
@@ -901,6 +914,12 @@ pub enum Event {
     /// The plane ran into a barricade, a wire strung between posts higher
     /// than its hook passes.
     Barricaded { from: u32, to: u32 },
+    /// A player tied a net's first end to a pole.
+    NetTied { seat: u32 },
+    /// A player hung a net between two poles.
+    NetHung { seat: u32 },
+    /// The plane ran into a net hung between poles `from` and `to`.
+    Netted { from: u32, to: u32 },
     /// The plane is still on the deck, and paid.
     Caught { damage: f32, paid: u32 },
     /// The plane left the deck.
@@ -941,6 +960,12 @@ pub struct Member {
     pub chutes: u32,
     /// The poles they carry ([`pole`]).
     pub poles: u32,
+    /// The nets they carry, and the pole a net's first end is tied to while
+    /// they go to the second ([`net`]).
+    #[serde(default)]
+    pub nets: u32,
+    #[serde(default)]
+    pub net_end: Option<u32>,
     /// The plunger gun's plunger.
     pub plunger: Plunger,
     /// Whether the rope is tied, the step it was tied at, and its length: the
@@ -994,6 +1019,8 @@ impl Member {
             grenades: 0,
             chutes: 0,
             poles: 0,
+            nets: 0,
+            net_end: None,
             plunger: Plunger::Held,
             tied: false,
             tied_at: 0,
@@ -1064,6 +1091,10 @@ pub struct World {
     pub blasts: Vec<Blast>,
     /// The arresting wires the plane's hook has snagged ([`Wire`]).
     pub wires: Vec<Wire>,
+    /// The nets hung between two planted poles, waiting for a plane
+    /// ([`net`]).
+    #[serde(default)]
+    pub nets: Vec<net::Hung>,
     /// The parachutes stuck to things, until the round's end ([`chute`]).
     pub chutes: Vec<Chute>,
     pub done: Done,
@@ -1742,7 +1773,8 @@ impl World {
     /// Whether a place on the plane is within `hook_catch` of its landing
     /// hook, where a plunger or a line's end clips onto the hook.
     pub fn on_the_hook(&self, at: Vec3) -> bool {
-        self.hook().is_some_and(|hook| (hook - at).length() <= self.tuning.hook_catch)
+        self.flying().0.hooked
+            && self.hook().is_some_and(|hook| (hook - at).length() <= self.tuning.hook_catch)
     }
 
     /// After the step: a line held at an end by a plunger's suction, on the
@@ -2341,7 +2373,7 @@ impl World {
             }
             let (c, d) = (tie.from.ground(), tie.to.ground());
             let height = |along: f32| tie.from.z + (tie.to.z - tie.from.z) * along;
-            let by_hook = (hook.z <= snag)
+            let by_hook = (model.hooked && hook.z <= snag)
                 .then(|| crossing(hook.ground() - back.ground(), hook.ground(), c, d))
                 .flatten()
                 .filter(|along| height(*along) <= snag + 4.0)
@@ -2371,11 +2403,47 @@ impl World {
                 to: tie.to,
                 grip,
                 barricade,
+                net: false,
                 rest,
                 length: rest.max(need),
                 pull: 0.0,
             };
             snagged.push((tie.id, wire));
+        }
+        let nose_local = vec3(model.size.x / 2.0, 0.0, 0.0);
+        let mut netted = Vec::new();
+        for (index, hung) in self.nets.iter().enumerate() {
+            let Some((a, b)) = self.net_feet(*hung) else {
+                continue;
+            };
+            if nose.z > a.z + self.tuning.pole_height
+                || crossing(nose.ground() - back.ground(), nose.ground(), a.ground(), b.ground()).is_none()
+            {
+                continue;
+            }
+            let lift = vec3(0.0, 0.0, self.tuning.pole_height / 2.0);
+            let (from, to) = (a + lift, b + lift);
+            let rest = (to - from).length();
+            let held = plane.pos + plane.turn.apply(nose_local);
+            let need = (held - from).length() + (held - to).length();
+            netted.push(index);
+            self.wires.push(Wire {
+                rings: *hung,
+                from,
+                to,
+                grip: nose_local,
+                barricade: true,
+                net: true,
+                rest,
+                length: rest.max(need),
+                pull: 0.0,
+            });
+            self.damage = (self.damage + self.tuning.net_hit).min(1.0);
+            self.done.netted = true;
+            events.push(Event::Netted { from: hung.0, to: hung.1 });
+        }
+        for index in netted.into_iter().rev() {
+            self.nets.remove(index);
         }
         for (id, wire) in snagged {
             self.physics.unjoin(id);
@@ -2417,7 +2485,12 @@ impl World {
         // Set, like the plane, for the crew on the deck.
         let crew = self.crew_size().max(1) as f32;
         let brake = self.tuning.wire_brake * self.weight() * crew;
+        let net_brake = self.tuning.net_brake * self.weight() * crew;
         let (soft, payout) = (self.tuning.wire_soft.max(1.0), self.tuning.wire_payout);
+        let net_payout = self.tuning.net_payout;
+        // A net spreads its pull over the whole airframe, so it pulls no
+        // harder than the plane takes without strain.
+        let net_most = self.plane_mass().unwrap_or(0.0) * self.tuning.gravity * self.tuning.airframe * 0.9;
         let mut parted = Vec::new();
         let mut forces = Vec::new();
         for (index, wire) in self.wires.iter_mut().enumerate() {
@@ -2436,6 +2509,7 @@ impl World {
                 continue;
             }
             wire.length = wire.length.max(need);
+            let (brake, payout) = if wire.net { (net_brake, net_payout) } else { (brake, payout) };
             if wire.paid() > payout {
                 parted.push(index);
                 continue;
@@ -2446,7 +2520,10 @@ impl World {
                 continue;
             }
             let pull = brake * (rate / soft).min(1.0);
-            let force = away * -pull;
+            let mut force = away * -pull;
+            if wire.net && force.length() > net_most {
+                force = force * (net_most / force.length());
+            }
             wire.pull = force.length();
             forces.push((force, held));
         }
@@ -2776,6 +2853,9 @@ impl World {
             hints.push(Hint::key(buttons::A, "tie the rope"));
         } else if self.fan_near(seat).is_some() {
             hints.push(Hint::key(buttons::A, "turn the fan"));
+        } else if member.nets > 0 && self.pole_near(seat).is_some_and(|pole| member.net_end != Some(pole)) {
+            let what = if member.net_end.is_some() { "hang the net" } else { "tie the net here" };
+            hints.push(Hint::key(buttons::A, what));
         } else if self.pole_near(seat).is_some() {
             hints.push(Hint::key(buttons::A, "pull up the pole"));
         } else if self.plant_spot(seat).is_some() {
@@ -2783,7 +2863,8 @@ impl World {
         } else if self.phase == Phase::Waiting && !self.hangar() {
             hints.push(Hint::note("button by the island starts"));
         } else if self.hook_near(seat) {
-            hints.push(Hint::note("get by the hook to tie"));
+            let what = if self.flying().0.hooked { "get by the hook to tie" } else { "get by the tail to tie" };
+            hints.push(Hint::note(what));
         }
         if member.limp == 0 {
             match member.plunger {
@@ -2964,9 +3045,21 @@ impl World {
         // Each snagged wire, from its posts to where it holds the plane.
         for (index, wire) in self.wires.iter().enumerate() {
             if let Some(held) = self.grip(wire) {
-                let id = index as u32 * 2;
-                draw_cable(d, wire.from, held, "wire", id);
-                draw_cable(d, wire.to, held, "wire", id + 1);
+                let id = index as u32 * 8;
+                if wire.net {
+                    // A net wrapped round the nose: rope from low and high
+                    // on each pole.
+                    let half = vec3(0.0, 0.0, self.tuning.pole_height / 2.0 - 4.0);
+                    for (k, post) in [wire.from - half, wire.from + half, wire.to - half, wire.to + half]
+                        .into_iter()
+                        .enumerate()
+                    {
+                        draw_line(d, post, held, "net", 1000 + id + k as u32);
+                    }
+                } else {
+                    draw_cable(d, wire.from, held, "wire", id);
+                    draw_cable(d, wire.to, held, "wire", id + 1);
+                }
             }
         }
 
@@ -2985,6 +3078,7 @@ impl World {
         self.draw_computer(d);
         self.draw_pad(d);
         self.draw_goods(d);
+        self.draw_nets(d);
         self.draw_supply(d);
         self.draw_blasts(d);
         self.draw_chutes(d);
@@ -3039,6 +3133,7 @@ impl World {
                 ("GRENADES", member.grenades),
                 ("CHUTES", member.chutes),
                 ("POLES", member.poles),
+                ("NETS", member.nets),
             ];
             let mut y = 34.0;
             for (name, count) in pockets {
@@ -3094,7 +3189,7 @@ impl World {
                     self.press(seat, events);
                 } else if self.crew[seat].tied || self.can_tie(seat) {
                     self.tie_or_cut(seat, events);
-                } else if !self.aim_fan(seat, events) {
+                } else if !self.aim_fan(seat, events) && !self.hang_net(seat, events) {
                     self.work_pole(seat, events);
                 }
             }
@@ -3253,6 +3348,7 @@ impl Game for World {
             supply: None,
             blasts: Vec::new(),
             wires: Vec::new(),
+            nets: Vec::new(),
             chutes: Vec::new(),
             done: Done::default(),
         }
@@ -3320,6 +3416,7 @@ impl Game for World {
         }
         self.run_round(events);
         self.tend_goods(events);
+        self.tend_nets();
         for &seat in &seats {
             self.gather(seat, events);
         }

@@ -1,7 +1,8 @@
 //! A whole run played as a careful crew of one would, to check that the
 //! money works: from nothing in the purse, each round's plane is stopped by
 //! arresting wires laid while the deck waits, the cable for them bought by
-//! the spool at the shop when the crew runs short, through the carrier's
+//! the spool at the shop when the crew runs short, or for a plane with no
+//! hook by nets hung between poles bought there, through the carrier's
 //! seven planes and on the supercarrier to the jumbo jet twice. Every plane is
 //! caught, the purse never pays for what it cannot afford, and the cable
 //! costs something without eating the pay.
@@ -141,12 +142,81 @@ fn wires_for(plane: &str) -> Vec<f32> {
         "turboprop" => vec![100.0, 225.0],
         "cargo" => vec![100.0, 225.0, 350.0],
         "bomber" => vec![100.0, 225.0, 350.0, 475.0, 600.0],
-        "airliner" => vec![100.0, 225.0, 350.0, 475.0],
-        "jumbo" => vec![100.0, 225.0, 350.0, 475.0, 600.0, 850.0, 975.0],
-        // The biplane, bare-handed: the rope tied to its hook.
-        "biplane" => vec![],
+        // The biplane, bare-handed: the rope tied to its hook; the planes
+        // with no hook, nets.
+        "biplane" | "spitfire" | "airliner" | "jumbo" => vec![],
         _ => vec![100.0],
     }
+}
+
+/// How many nets each round's plane needs: those with no hook.
+fn nets_for(plane: &str) -> u32 {
+    match plane {
+        "spitfire" => 1,
+        "airliner" => 2,
+        "jumbo" => 3,
+        _ => 0,
+    }
+}
+
+/// Seat 0 buys `poles` poles and `nets` nets, waits for the crate, and
+/// takes everything in it.
+fn buy_nets(world: &mut World, poles: u32, nets: u32) {
+    let computer = world.ship.computer_at();
+    stand_at(world, computer + vec3(8.0, -18.0, 0.0));
+    let down = Input { down: true, ..Input::NONE };
+    let at = |item: Item| Item::ALL.iter().position(|it| *it == item).expect("sold");
+    let mut presses = vec![A];
+    presses.extend(std::iter::repeat_n(down, at(Item::Pole)));
+    presses.extend(std::iter::repeat_n(A, poles as usize));
+    presses.extend(std::iter::repeat_n(down, at(Item::Net) - at(Item::Pole)));
+    presses.extend(std::iter::repeat_n(A, nets as usize));
+    presses.push(Input { b: true, ..Input::NONE });
+    let money = world.money;
+    tap(world, &presses);
+    let cost = poles * world.tuning.pole_price + nets * world.tuning.net_price;
+    assert_eq!(world.money, money - cost, "the purse paid for it");
+    let mut events = Vec::new();
+    while world.supply.is_some() || !world.orders.is_empty() {
+        events.extend(fly(world, 1, |_| Input::NONE));
+        assert!(events.len() < 4000, "no delivery");
+    }
+    let goods: Vec<u32> = (world.goods.iter())
+        .filter(|good| matches!(good.item, Item::Pole | Item::Net) && !good.planted)
+        .map(|good| good.id)
+        .collect();
+    for id in goods {
+        // Walking over one may take its neighbours too.
+        if let Some(body) = world.physics.body(id) {
+            let at = body.pos;
+            stand_at(world, vec3(at.x, at.y + 4.0, 0.0));
+        }
+    }
+    assert!(world.crew[0].nets >= nets, "the nets were taken");
+}
+
+/// Seat 0 pulls up every pole planted on the deck, to carry.
+fn pull_up_poles(world: &mut World) {
+    let feet: Vec<Vec3> = world.poles().map(|(_, foot)| foot).collect();
+    for foot in feet {
+        stand_at(world, foot + vec3(-11.0, 0.0, 0.0));
+        world.crew[0].heading = 0.0;
+        tap(world, &[A]);
+    }
+    assert_eq!(world.poles().count(), 0);
+}
+
+/// Seat 0 plants a pole either side of the plane's path at `x`, `wide` out,
+/// and hangs a net between them.
+fn hang(world: &mut World, x: f32, wide: f32) {
+    let mut events = Vec::new();
+    for (side, heading) in [(-1.0, 1.57), (1.0, -1.57)] {
+        let back = Vec2::from_angle(heading) * 11.0;
+        stand_at(world, vec3(x - back.x, side * wide - back.y, 0.0));
+        world.crew[0].heading = heading;
+        events.extend(tap(world, &[A, A]));
+    }
+    assert!(has(&events, |event| *event == Event::NetHung { seat: 0 }), "no net at {x}: {events:?}");
 }
 
 #[test]
@@ -180,6 +250,22 @@ fn a_whole_run_pays_for_its_cable_and_catches_every_plane() {
         for x in &wires {
             lay_wire(&mut world, *x);
         }
+        let nets = nets_for(plane);
+        if nets > 0 {
+            pull_up_poles(&mut world);
+            let poles = (2 * nets).saturating_sub(world.crew[0].poles);
+            let cost = poles * world.tuning.pole_price + nets * world.tuning.net_price;
+            assert!(world.money >= cost, "round {round}: ${} cannot pay ${cost} for nets", world.money);
+            buy_nets(&mut world, poles, nets);
+            spent += cost;
+            let wide = match world.ship {
+                Ship::Carrier => 100.0,
+                Ship::Supercarrier => 200.0,
+            };
+            for x in [300.0, 600.0, 900.0].into_iter().take(nets as usize) {
+                hang(&mut world, x, wide);
+            }
+        }
         let button = world.ship.button_at();
         stand_at(&mut world, button + vec3(-14.0, -10.0, 0.0));
         tap(&mut world, &[A]);
@@ -188,7 +274,7 @@ fn a_whole_run_pays_for_its_cable_and_catches_every_plane() {
             Ship::Carrier => vec3(900.0, -140.0, 0.0),
             Ship::Supercarrier => vec3(1000.0, -240.0, 0.0),
         };
-        let rope = wires.is_empty();
+        let rope = wires.is_empty() && nets == 0;
         stand_at(&mut world, if rope { vec3(520.0, 66.0, 0.0) } else { clear });
         let events = fly(&mut world, 3000, |world| {
             if rope && !world.crew[0].tied && world.can_tie(0) { A } else { Input::NONE }
@@ -198,11 +284,11 @@ fn a_whole_run_pays_for_its_cable_and_catches_every_plane() {
             _ => None,
         });
         let Some(paid) = paid else {
-            panic!("round {round}, the {plane}, was lost with {} wires", wires.len());
+            panic!("round {round}, the {plane}, was lost with {} wires and {nets} nets", wires.len());
         };
         earned += paid;
         println!(
-            "round {round:>2} {:<12} {plane:<10} {} wires, {spools} spools, {rows} rows: paid ${paid:>5}, purse ${:>6}, cable {}",
+            "round {round:>2} {:<12} {plane:<10} {} wires, {nets} nets, {spools} spools, {rows} rows: paid ${paid:>5}, purse ${:>6}, cable {}",
             world.ship.name(),
             wires.len(),
             world.money,
@@ -213,6 +299,6 @@ fn a_whole_run_pays_for_its_cable_and_catches_every_plane() {
     }
     assert_eq!(world.ship, Ship::Supercarrier);
     // The cable and the rings cost something, and far less than the run earned.
-    println!("earned ${earned}, spent ${spent} on cable and rings");
+    println!("earned ${earned}, spent ${spent} on cable, rings, poles and nets");
     assert!(spent > 0 && spent * 4 < earned, "spent {spent} of {earned}");
 }

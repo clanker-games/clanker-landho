@@ -29,6 +29,10 @@ pub struct PlaneModel {
     pub props: &'static [Vec3],
     pub wings: &'static [WingRing],
     pub trim: Option<&'static str>,
+    /// Whether it has a landing hook that snags an arresting wire and that a
+    /// line clips onto. One with none is tied to at the same place on its
+    /// tail, `hook`, where a line holds by suction alone.
+    pub hooked: bool,
 }
 
 /// A cut across a wing as `examples/models` lofts it: `y` along the span,
@@ -90,6 +94,7 @@ pub const BIPLANE: PlaneModel = PlaneModel {
         ring(40.0, 28.0, 19.0, 17.5, 2.6),
     ],
     trim: None,
+    hooked: true,
 };
 
 /// Round 2's prop trainer and round 3's prop fighter.
@@ -106,6 +111,7 @@ pub const TRAINER: PlaneModel = PlaneModel {
         ring(48.0, 17.0, 14.0, -1.5, 3.2),
     ],
     trim: None,
+    hooked: true,
 };
 pub const FIGHTER: PlaneModel = PlaneModel {
     name: "fighter",
@@ -120,6 +126,7 @@ pub const FIGHTER: PlaneModel = PlaneModel {
         ring(56.0, 20.0, 12.0, 0.0, 3.2),
     ],
     trim: None,
+    hooked: true,
 };
 /// Round 4's spitfire, a fighter after the British one: smaller and faster
 /// than the prop fighter, its elliptical wing low enough to knock a player.
@@ -142,6 +149,7 @@ pub const SPITFIRE: PlaneModel = PlaneModel {
         ring(54.0, 14.5, 5.0, -1.1, 3.0),
     ],
     trim: Some("spitfire_trim"),
+    hooked: false,
 };
 /// Round 5's regional turboprop, round 6's cargo plane and round 7's bomber,
 /// each noticeably larger than the last, with its engines on its wings. Their
@@ -160,6 +168,7 @@ pub const TURBOPROP: PlaneModel = PlaneModel {
         ring(88.0, 20.0, 14.0, 16.5, 3.4),
     ],
     trim: None,
+    hooked: true,
 };
 pub const CARGO: PlaneModel = PlaneModel {
     name: "cargo",
@@ -179,6 +188,7 @@ pub const CARGO: PlaneModel = PlaneModel {
         ring(100.0, 18.0, 16.0, 21.0, 4.0),
     ],
     trim: None,
+    hooked: true,
 };
 pub const BOMBER: PlaneModel = PlaneModel {
     name: "bomber",
@@ -198,6 +208,7 @@ pub const BOMBER: PlaneModel = PlaneModel {
         ring(128.0, 16.0, 14.0, 13.0, 5.0),
     ],
     trim: None,
+    hooked: true,
 };
 /// The supercarrier's planes: round 8's twin-jet airliner and round 9's
 /// jumbo jet, longer than the bomber and with swept wings over the crew's
@@ -216,6 +227,7 @@ pub const AIRLINER: PlaneModel = PlaneModel {
         ring(150.0, -40.0, 16.0, 4.0, 5.0),
     ],
     trim: None,
+    hooked: false,
 };
 pub const JUMBO: PlaneModel = PlaneModel {
     name: "jumbo",
@@ -235,6 +247,7 @@ pub const JUMBO: PlaneModel = PlaneModel {
         ring(190.0, -70.0, 20.0, 6.0, 6.0),
     ],
     trim: None,
+    hooked: false,
 };
 pub const PLANES: [PlaneModel; 9] =
     [BIPLANE, TRAINER, FIGHTER, SPITFIRE, TURBOPROP, CARGO, BOMBER, AIRLINER, JUMBO];

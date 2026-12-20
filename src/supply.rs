@@ -154,7 +154,8 @@ impl Item {
             | Item::Pole
             | Item::Fan
             | Item::RingRow
-            | Item::Boxes => None,
+            | Item::Boxes
+            | Item::Net => None,
         }
     }
 }
@@ -239,6 +240,7 @@ impl World {
                     .damping(0.05, 1.0);
                 self.physics.add(id, body)
             }
+            None if item == Item::Net => self.physics.add(id, crate::net::roll_body(pos, vel)),
             None if item == Item::Fan => {
                 let body = crate::fan::fan_body(pos, tuning.fan_mass * self.player_mass());
                 self.physics.add(id, body)
@@ -272,7 +274,10 @@ impl World {
             member.grenades = 0;
             member.chutes = 0;
             member.poles = 0;
+            member.nets = 0;
+            member.net_end = None;
         }
+        self.nets.clear();
         self.chutes.clear();
         // A crate still slung goes before the next step, as its sling does.
         let slung = self.physics.joint(SLING).is_some();
@@ -424,6 +429,7 @@ impl World {
                 Item::Grenade => crate::grenade::GRENADE_RADIUS,
                 Item::Parachute => crate::chute::PACK_SIZE.z / 2.0,
                 Item::Pole => crate::pole::POLE_SIDE / 2.0,
+                Item::Net => crate::net::ROLL.z / 2.0,
                 _ => 0.0,
             };
             let pos = ground + out + vec3(0.0, 0.0, lift);
@@ -592,6 +598,11 @@ impl World {
                         .tag("box", good.id);
                 }
                 None if good.item == Item::Fan => self.draw_fan_good(d, good.id),
+                None if good.item == Item::Net => {
+                    d.block(body.pos, crate::net::ROLL, crate::ROPE)
+                        .orient(body.turn)
+                        .tag("net", good.id);
+                }
                 None if good.item == Item::Parachute => {
                     d.solid("chute_pack", body.pos)
                         .orient(body.turn)

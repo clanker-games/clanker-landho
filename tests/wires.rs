@@ -405,16 +405,13 @@ fn wires_and_parachutes_add_up_against_the_bomber() {
 }
 
 #[test]
-fn one_wire_or_one_parachute_holds_the_spitfire() {
-    // Untouched it runs off the bow; its hook snags one wire, which holds it,
-    // and one chute on its tail stops it too.
+fn the_spitfire_has_no_hook_for_a_wire_and_one_parachute_holds_it() {
+    // Untouched it runs off the bow; it has no hook, so it rolls over every
+    // wire, and one chute on its tail stops it.
     let bare = try_wires(tuned(&["spitfire"]), &[]);
     assert_eq!(bare.end, Some(Event::Lost), "{bare:?}");
-    let wire = try_wires(tuned(&["spitfire"]), &[225.0]);
-    assert!(
-        wire.snagged == 1 && wire.parted == 0 && matches!(wire.end, Some(Event::Caught { damage, .. }) if damage < 0.02),
-        "{wire:?}"
-    );
+    let wires = try_wires(tuned(&["spitfire"]), &[100.0, 225.0, 350.0]);
+    assert!(wires.snagged == 0 && wires.end == Some(Event::Lost), "{wires:?}");
     let chute = try_with(tuned(&["spitfire"]), &[], 1);
     assert!(
         matches!(chute.end, Some(Event::Caught { damage, .. }) if damage < 0.02),

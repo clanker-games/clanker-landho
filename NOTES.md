@@ -17,11 +17,13 @@ v0.3, dated today, and commits nothing. -->
 - Boxes, five to a stack for $150, at most 30 on the ship: pile them up in the plane's way and watch it bounce through them, or shove them about.
 - Deck fans, $600 at the shop: they blow on everything in front of them, the plane, the crew and the gear, hardest up close. Set two at the bow blowing toward the stern and they slow a biplane to a stop on their own. Press Z beside one to turn it the way you face.
 
-- The supercarrier: once a run has flown the carrier's seven planes, the crew moves to a far bigger ship, half again as long and much wider, with more rings along its sides, and the gear you bought comes along. It brings two new planes: a twin-jet airliner in round 8 and a four-engined jumbo jet in round 9 and after, which takes seven arresting wires or four parachutes to stop. A run that ends starts again on the carrier.
+- The supercarrier: once a run has flown the carrier's seven planes, the crew moves to a far bigger ship, half again as long and much wider, with more rings along its sides, and the gear you bought comes along. It brings two new planes: a twin-jet airliner in round 8 and a four-engined jumbo jet in round 9 and after. A run that ends starts again on the carrier.
+- Not every plane has a landing hook now: the spitfire, the airliner and the jumbo have none, so they roll straight over arresting wires, and a line on their tail holds only by suction. Stop them with parachutes, or with nets.
+- Nets, $400 at the shop: carry one, press Z beside a planted pole to tie its end there, then Z beside a second pole to hang it between the two. Any plane that runs into it is caught by the nose and held back about as hard as three wires, never harder than the plane can take, and the net tears after one catch. One net stops the spitfire, two the airliner and three the jumbo. Pulling a pole up takes its net down with it.
 
 ## Interface
 
-- The shop's list is taller, with nine things to buy.
+- The shop's list is taller, with ten things to buy.
 
 ## Fixes
 

@@ -132,7 +132,7 @@ fn each_plane_sits_in_its_box_with_its_hook_and_its_propeller() {
         let length = high[0] - low[0];
         assert!((length - plane.size.x).abs() < 6.0, "{}: {length} long", plane.name);
         assert!(high[1] - low[1] > plane.size.y, "{}", plane.name);
-        // The hook is its lowest place at the tail, inside its length.
+        // The hook, or on a plane with none the tail's tie, is low at the tail.
         let hook = plane.hook;
         assert!(hook.x - 2.0 <= low[0] + 3.0 && hook.x > low[0] - 0.5, "{}: {hook:?}", plane.name);
         assert!(hook.z > low[2] && hook.z < 0.0, "{}: {hook:?}", plane.name);

@@ -115,6 +115,7 @@ impl World {
     pub(crate) fn work_pole(&mut self, seat: usize, events: &mut Vec<Event>) -> bool {
         let who = seat as u32;
         if let Some(id) = self.pole_near(seat) {
+            self.unhang(seat, id);
             self.remove_good(id, events);
             self.crew[seat].poles += 1;
             events.push(Event::PulledUp { seat: who });

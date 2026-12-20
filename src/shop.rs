@@ -26,9 +26,9 @@ pub const COMPUTER_AT: Vec3 = vec3(766.0, 92.0, 0.0);
 pub const COMPUTER_SIZE: Vec3 = vec3(12.0, 14.0, 24.0);
 
 /// The list on the screen: its panel, and where its lines are.
-const PANEL: Rect = Rect::new(120.0, 76.0, 400.0, 236.0);
-const ROWS_Y: f32 = 112.0;
-const ROW_STEP: f32 = 22.0;
+const PANEL: Rect = Rect::new(120.0, 56.0, 400.0, 280.0);
+const ROWS_Y: f32 = 92.0;
+const ROW_STEP: f32 = 21.0;
 
 /// A thing the shop sells.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -56,11 +56,14 @@ pub enum Item {
     RingRow,
     /// A stack of boxes, to pile up and shove about.
     Boxes,
+    /// A net to hang between two planted poles, which catches a plane by
+    /// its nose, hook or no hook.
+    Net,
 }
 
 impl Item {
     /// The shop's list, in its order.
-    pub const ALL: [Item; 9] = [
+    pub const ALL: [Item; 10] = [
         Item::Anchor,
         Item::HeavyAnchor,
         Item::Grenade,
@@ -70,6 +73,7 @@ impl Item {
         Item::Fan,
         Item::RingRow,
         Item::Boxes,
+        Item::Net,
     ];
 
     /// Its name on the shop's list.
@@ -84,6 +88,7 @@ impl Item {
             Item::Fan => "DECK FAN",
             Item::RingRow => "RING ROW",
             Item::Boxes => "BOXES X5",
+            Item::Net => "NET",
         }
     }
 
@@ -98,6 +103,7 @@ impl Item {
             Item::Fan => "FAN",
             Item::RingRow => "RING",
             Item::Boxes => "BOX",
+            Item::Net => "NET",
         }
     }
 
@@ -113,6 +119,7 @@ impl Item {
             Item::Fan => "BLOWS WHAT'S IN FRONT. {a} TURNS IT YOUR WAY.",
             Item::RingRow => "A PAIR OF RINGS IN THE DECK, FOR THE RUN.",
             Item::Boxes => "FIVE BOXES TO PILE UP IN THE PLANE'S WAY.",
+            Item::Net => "{a} AT TWO POLES HANGS IT. CATCHES ANY PLANE.",
         }
     }
 
@@ -128,6 +135,7 @@ impl Item {
             Item::Fan => tuning.fan_price,
             Item::RingRow => tuning.row_price,
             Item::Boxes => tuning.boxes_price,
+            Item::Net => tuning.net_price,
         }
     }
 }
@@ -188,7 +196,7 @@ impl World {
         let pocketed: u32 = self
             .crew
             .iter()
-            .map(|member| member.grenades + member.chutes + member.poles)
+            .map(|member| member.grenades + member.chutes + member.poles + member.nets)
             .sum();
         let stack = self.tuning.box_stack.max(1) as usize;
         let bodies = |items: &[Item]| -> usize {

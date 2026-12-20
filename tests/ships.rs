@@ -242,19 +242,15 @@ fn try_with(plane: &str, wires: &[f32], chutes: usize) -> (Option<Event>, f32, u
 const WIRES: [f32; 8] = [100.0, 225.0, 350.0, 475.0, 600.0, 850.0, 975.0, 1100.0];
 
 #[test]
-fn the_airliner_and_the_jumbo_are_lost_bare_and_held_by_wires() {
+fn the_airliner_and_the_jumbo_are_lost_bare_pass_over_wires_and_are_held_by_chutes() {
     for plane in ["airliner", "jumbo"] {
         let (bare, stopped, _) = try_with(plane, &[], 0);
         assert_eq!(bare, Some(Event::Lost), "{plane} bare stopped at {stopped}");
+        // Neither has a hook, so every wire is rolled over.
+        let (end, _, snagged) = try_with(plane, &WIRES, 0);
+        assert_eq!((end, snagged), (Some(Event::Lost), 0), "{plane}");
     }
-    // The airliner takes four wires, the jumbo seven: one fewer loses each.
-    for (plane, enough) in [("airliner", 4), ("jumbo", 7)] {
-        let (end, stopped, snagged) = try_with(plane, &WIRES[..enough - 1], 0);
-        assert_eq!(end, Some(Event::Lost), "{plane}, {} wires: at {stopped}, {snagged} snagged", enough - 1);
-        let (end, stopped, snagged) = try_with(plane, &WIRES[..enough], 0);
-        assert!(matches!(end, Some(Event::Caught { .. })), "{plane}, {enough} wires: {end:?} at {stopped}, {snagged} snagged");
-    }
-    // Or parachutes: two on the airliner, four on the jumbo.
+    // Parachutes: two on the airliner, four on the jumbo.
     let (end, _, _) = try_with("airliner", &[], 2);
     assert!(matches!(end, Some(Event::Caught { .. })), "{end:?}");
     let (end, _, _) = try_with("jumbo", &[], 4);
@@ -294,33 +290,21 @@ fn pictures() {
     aim_at(&mut world, vec3(900.0, 60.0, 10.0));
     fly(&mut world, 2, |_| Input::NONE);
     shoot(&world, "supercarrier_deck");
-    // The jumbo coming in over the stern, and snagging seven wires.
-    for x in &WIRES[..7] {
-        lay_wire(&mut world, *x);
-    }
+    // The jumbo coming in over the stern. Its nets are in `nets.rs`.
     let button = world.ship.button_at();
     stand_at(&mut world, button + vec3(-14.0, -10.0, 0.0));
     fly(&mut world, 1, |_| A);
     stand_at(&mut world, vec3(420.0, -235.0, 0.0));
-    let (mut approach, mut snagged, mut stopped) = (false, false, false);
+    let mut approach = false;
     fly(&mut world, 3000, |world| {
-        if let Some((pos, speed)) = world.plane().map(|plane| (plane.pos, plane.vel.length())) {
-            if !approach && world.phase == Phase::Approach && pos.x > -260.0 {
-                aim_at(world, pos);
-                shoot(world, "jumbo_approach");
-                approach = true;
-            }
-            if !snagged && world.wires.len() >= 3 {
-                aim_at(world, pos);
-                shoot(world, "jumbo_wires");
-                snagged = true;
-            }
-            if !stopped && world.phase == Phase::Catch && speed < 8.0 {
-                world.physics.place(PLAYER, vec3(pos.x - 330.0, -170.0, 10.0), Turn3::NONE);
-                aim_at(world, pos);
-                shoot(world, "jumbo_stopped");
-                stopped = true;
-            }
+        if let Some(pos) = world.plane().map(|plane| plane.pos)
+            && !approach
+            && world.phase == Phase::Approach
+            && pos.x > -260.0
+        {
+            aim_at(world, pos);
+            shoot(world, "jumbo_approach");
+            approach = true;
         }
         Input::NONE
     });

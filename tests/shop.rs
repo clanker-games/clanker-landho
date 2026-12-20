@@ -133,7 +133,8 @@ fn a_opens_the_shop_at_the_computer_and_b_closes_it() {
             "  POLE            $400",
             "  DECK FAN        $600",
             "  RING ROW        $500",
-            "  BOXES X5        $150"
+            "  BOXES X5        $150",
+            "  NET             $400"
         ]
     );
     assert_eq!(
@@ -157,14 +158,14 @@ fn up_and_down_choose_a_row_and_the_player_stands_still_at_the_list() {
     at_the_computer(&mut world);
     tap(&mut world, &[A, DOWN]);
     assert_eq!(world.crew[0].shop, Some(1));
-    tap(&mut world, &[DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN]);
+    tap(&mut world, &[DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN]);
     assert_eq!(world.crew[0].shop, Some(0), "down from the last row is the first");
     tap(&mut world, &[UP]);
-    assert_eq!(world.crew[0].shop, Some(8), "up from the first is the last");
+    assert_eq!(world.crew[0].shop, Some(9), "up from the first is the last");
     // An arrow held moves one row, and walks nowhere.
     let from = world.player(0).pos;
     fly(&mut world, 40, |_| UP);
-    assert_eq!(world.crew[0].shop, Some(7));
+    assert_eq!(world.crew[0].shop, Some(8));
     assert!((world.player(0).pos - from).length() < 0.5, "{:?}", world.player(0).pos);
 }
 

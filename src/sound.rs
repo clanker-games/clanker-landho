@@ -72,13 +72,16 @@ pub fn of(event: &Event, seat: u32) -> Option<&'static str> {
         // Only the player whose plunger it is hears it come back.
         Event::Missed { seat: who } => own(who).then_some("reel_back"),
         Event::Planted { .. } => Some("set_down"),
-        Event::PulledUp { seat: who } | Event::FanTurned { seat: who } => own(who).then_some("clip"),
+        Event::PulledUp { seat: who }
+        | Event::FanTurned { seat: who }
+        | Event::NetTied { seat: who } => own(who).then_some("clip"),
+        Event::NetHung { .. } => Some("set_down"),
         Event::PoleSnapped => Some("knocked"),
         // The ship's bell for a crew come aboard the supercarrier; a new run
         // back on the carrier has the horn of the last one's end.
         Event::Moved { ship } => (ship == crate::Ship::Supercarrier).then_some("incoming"),
         // A barricade thrums taut as a wire snagged does.
-        Event::Barricaded { .. } => Some("tie_across"),
+        Event::Barricaded { .. } | Event::Netted { .. } => Some("tie_across"),
         // No cable to tie across with: the gun clicks empty, to its player.
         Event::NoCable { seat: who } => own(who).then_some("reel_back"),
         Event::Dropped { seat: who } => own(who).then_some("unstick"),

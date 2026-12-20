@@ -2030,8 +2030,8 @@ triangle c28 c29 c30 a
 triangle c29 c31 c30 a
 
 # Round 4's spitfire, a fighter after the British one, in a box 104 by 26
-# by 28: its origin the box's middle, its wheels at -14, its hook at
-# (-51, 0, -9), its propeller, prop3, at (52, 0, 1.5). Its elliptical
+# by 28: its origin the box's middle, its wheels at -14, no hook, its
+# tail's tie at (-51, 0, -9), its propeller, prop3, at (52, 0, 1.5). Its elliptical
 # wing reaches 54 each way. Its roundels, sky band and exhausts are
 # spitfire_trim, drawn over it.
 solid spitfire
@@ -2267,22 +2267,6 @@ corner c228 -45.5 0.5 1.04
 corner c229 -46.5 0.5 -11.46
 corner c230 -45.5 -0.5 1.04
 corner c231 -46.5 -0.5 -11.46
-corner c232 -41.43 -0.8 -0.57
-corner c233 -41.43 0.8 -0.57
-corner c234 -50.43 0.8 -9.57
-corner c235 -50.43 -0.8 -9.57
-corner c236 -42.57 0.8 0.57
-corner c237 -51.57 0.8 -8.43
-corner c238 -42.57 -0.8 0.57
-corner c239 -51.57 -0.8 -8.43
-corner c240 -52.7 -1.7 -10.7
-corner c241 -52.7 1.7 -10.7
-corner c242 -49.3 1.7 -10.7
-corner c243 -49.3 -1.7 -10.7
-corner c244 -52.7 1.7 -7.3
-corner c245 -49.3 1.7 -7.3
-corner c246 -52.7 -1.7 -7.3
-corner c247 -49.3 -1.7 -7.3
 triangle c0 c1 c2 e
 triangle c0 c2 c3 e
 triangle c1 c4 c5 e
@@ -2699,30 +2683,6 @@ triangle c224 c225 c230 b
 triangle c225 c228 c230 b
 triangle c227 c226 c231 b
 triangle c226 c229 c231 b
-triangle c232 c233 c234 a
-triangle c232 c234 c235 a
-triangle c233 c236 c237 a
-triangle c233 c237 c234 a
-triangle c236 c238 c239 a
-triangle c236 c239 c237 a
-triangle c238 c232 c235 a
-triangle c238 c235 c239 a
-triangle c232 c233 c238 a
-triangle c233 c236 c238 a
-triangle c235 c234 c239 a
-triangle c234 c237 c239 a
-triangle c240 c241 c242 a
-triangle c240 c242 c243 a
-triangle c241 c244 c245 a
-triangle c241 c245 c242 a
-triangle c244 c246 c247 a
-triangle c244 c247 c245 a
-triangle c246 c240 c243 a
-triangle c246 c243 c247 a
-triangle c240 c241 c246 a
-triangle c241 c244 c246 a
-triangle c243 c242 c247 a
-triangle c242 c245 c247 a
 
 # What casts the spitfire's shadow, drawn inside it at the same place: open
 # sheets, never seen.
@@ -5597,8 +5557,8 @@ triangle c36 c37 c38 a
 triangle c37 c39 c38 a
 
 # Round 8's twin-jet airliner, the supercarrier's first plane, in a box 300
-# by 44 by 56: its origin the box's middle, its wheels at -28, its hook at
-# (-148, 0, -20), a fan, jet_fan, in each engine's mouth at (50, -60, -13)
+# by 44 by 56: its origin the box's middle, its wheels at -28, no hook, its
+# tail's tie at (-148, 0, -20), a fan, jet_fan, in each engine's mouth at (50, -60, -13)
 # and (50, 60, -13). Its swept wing reaches 150 each way, over the crew's
 # heads, with an engine slung under each half, and its tail is red.
 solid airliner
@@ -5826,22 +5786,6 @@ corner c220 117.2 0.8 -16
 corner c221 117.2 0.8 -23
 corner c222 117.2 -0.8 -16
 corner c223 117.2 -0.8 -23
-corner c224 -119.64 -0.8 -6.72
-corner c225 -119.64 0.8 -6.72
-corner c226 -147.64 0.8 -20.72
-corner c227 -147.64 -0.8 -20.72
-corner c228 -120.36 0.8 -5.28
-corner c229 -148.36 0.8 -19.28
-corner c230 -120.36 -0.8 -5.28
-corner c231 -148.36 -0.8 -19.28
-corner c232 -149.7 -1.7 -21.7
-corner c233 -149.7 1.7 -21.7
-corner c234 -146.3 1.7 -21.7
-corner c235 -146.3 -1.7 -21.7
-corner c236 -149.7 1.7 -18.3
-corner c237 -146.3 1.7 -18.3
-corner c238 -149.7 -1.7 -18.3
-corner c239 -146.3 -1.7 -18.3
 triangle c0 c1 c2 a
 triangle c0 c2 c3 a
 triangle c1 c4 c5 a
@@ -6230,30 +6174,6 @@ triangle c216 c217 c222 b
 triangle c217 c220 c222 b
 triangle c219 c218 c223 b
 triangle c218 c221 c223 b
-triangle c224 c225 c226 a
-triangle c224 c226 c227 a
-triangle c225 c228 c229 a
-triangle c225 c229 c226 a
-triangle c228 c230 c231 a
-triangle c228 c231 c229 a
-triangle c230 c224 c227 a
-triangle c230 c227 c231 a
-triangle c224 c225 c230 a
-triangle c225 c228 c230 a
-triangle c227 c226 c231 a
-triangle c226 c229 c231 a
-triangle c232 c233 c234 a
-triangle c232 c234 c235 a
-triangle c233 c236 c237 a
-triangle c233 c237 c234 a
-triangle c236 c238 c239 a
-triangle c236 c239 c237 a
-triangle c238 c232 c235 a
-triangle c238 c235 c239 a
-triangle c232 c233 c238 a
-triangle c233 c236 c238 a
-triangle c235 c234 c239 a
-triangle c234 c237 c239 a
 
 # What casts the airliner's shadow, drawn inside it at the same place: open
 # sheets, never seen.
@@ -6338,7 +6258,7 @@ triangle c32 c33 c34 a
 triangle c33 c35 c34 a
 
 # Round 9's jumbo jet, the largest plane, in a box 360 by 56 by 68: its
-# origin the box's middle, its wheels at -34, its hook at (-178, 0, -24),
+# origin the box's middle, its wheels at -34, no hook, its tail's tie at (-178, 0, -24),
 # a fan, jet_fan, in each of its four engines' mouths, at z -16. Its swept
 # wing reaches 190 each way, wider than the carrier's deck, and the hump
 # of its upper deck is behind the nose.
@@ -6579,22 +6499,6 @@ corner c232 136.54 -2 -32
 corner c233 136.54 2 -32
 corner c234 136.54 -2 -28
 corner c235 136.54 2 -28
-corner c236 -149.6 -0.8 -8.69
-corner c237 -149.6 0.8 -8.69
-corner c238 -177.6 0.8 -24.69
-corner c239 -177.6 -0.8 -24.69
-corner c240 -150.4 0.8 -7.31
-corner c241 -178.4 0.8 -23.31
-corner c242 -150.4 -0.8 -7.31
-corner c243 -178.4 -0.8 -23.31
-corner c244 -179.7 -1.7 -25.7
-corner c245 -179.7 1.7 -25.7
-corner c246 -176.3 1.7 -25.7
-corner c247 -176.3 -1.7 -25.7
-corner c248 -179.7 1.7 -22.3
-corner c249 -176.3 1.7 -22.3
-corner c250 -179.7 -1.7 -22.3
-corner c251 -176.3 -1.7 -22.3
 triangle c0 c1 c2 a
 triangle c0 c2 c3 a
 triangle c1 c4 c5 a
@@ -7019,30 +6923,6 @@ triangle c227 c226 c235 a
 triangle c226 c233 c235 a
 triangle c226 c229 c233 a
 triangle c229 c231 c233 a
-triangle c236 c237 c238 a
-triangle c236 c238 c239 a
-triangle c237 c240 c241 a
-triangle c237 c241 c238 a
-triangle c240 c242 c243 a
-triangle c240 c243 c241 a
-triangle c242 c236 c239 a
-triangle c242 c239 c243 a
-triangle c236 c237 c242 a
-triangle c237 c240 c242 a
-triangle c239 c238 c243 a
-triangle c238 c241 c243 a
-triangle c244 c245 c246 a
-triangle c244 c246 c247 a
-triangle c245 c248 c249 a
-triangle c245 c249 c246 a
-triangle c248 c250 c251 a
-triangle c248 c251 c249 a
-triangle c250 c244 c247 a
-triangle c250 c247 c251 a
-triangle c244 c245 c250 a
-triangle c245 c248 c250 a
-triangle c247 c246 c251 a
-triangle c246 c249 c251 a
 
 # What casts the jumbo's shadow, drawn inside it at the same place: open
 # sheets, never seen.

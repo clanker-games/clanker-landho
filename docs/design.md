@@ -460,3 +460,14 @@ Built on 2026-12-20 on the owner's "add more purchasables in the shop, another l
 Not built: a sound for a fan or a pole; a pole for a hookless plane like the shuttle, which is not built either; prices that grow; the other ships of "Ships"; and a fan that tips or is knocked over turned upright again but by `a`.
 
 Checked: `cargo test`, with `tests/gear.rs` (cable, spools, poles, barricades, fans), `tests/ships.rs` (the move and back, the shop and the helicopter there, gear carried over, what stops each jet) and `tests/economy.rs` new, and `cargo lint`. Pictures in `out/shots` from the ignored `pictures` tests of `tests/gear.rs` and `tests/ships.rs`, looked at by the agent. Not checked: `cargo sim fuzz`, the browser build, play in a window and any sound. Not yet played by the owner.
+
+## Hookless planes and the net, as built
+
+Built on 2026-12-20 on the owner's "Do all planes have the wire hook? We should make some not so you cant use it for all of them. Let's also add a large net you can tie up to poles too maybe or something to help slow down planes too maybe."
+
+- The spitfire, the airliner and the jumbo have no hook: `PlaneModel::hooked` is false and their models have none. An arresting wire is never snagged by them, and `on_the_hook` is false, so a line on the tail holds by suction only. Their `hook` is still where a rope is tied at the tail.
+- The net, `Item::Net`, $400 (`net_price`): it comes rolled up in the crate and is carried by walking over it. `a` beside a planted pole ties its first end there (`Member::net_end`, `Event::NetTied`), and `a` beside a second hangs it (`World::nets`, `Event::NetHung`). A pole pulled up takes its net back to the player's pocket; a pole snapped loses it. A net hung and never run into stays until the run ends.
+- A plane whose nose crosses the line between the two poles' feet, below their tops, is netted (`Event::Netted`): the net becomes a `Wire` with `net` set, held at the nose, braking with `net_brake`, 14 players' weight a crew member against a wire's 5, but never more than 0.9 of the plane's weight times `airframe`, so a light plane is not strained; it pays out up to `net_payout` and costs `net_hit`, 0.03. It tears after the one catch.
+- What stops each, as measured by `tests/nets.rs`: one net the spitfire, two the airliner, three the jumbo, each with poles clear of its wings (the jumbo's reach 190 from its middle). Parachutes still work as before: one on the spitfire, two on the airliner, four on the jumbo.
+- The whole-run economy of `tests/economy.rs` hangs nets for the three hookless planes and carries the poles from round to round: it earned $49,501 and spent $11,700 on cable, rings, poles and nets, under a quarter.
+

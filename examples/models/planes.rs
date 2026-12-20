@@ -384,8 +384,8 @@ pub fn spitfire() -> Solid {
     let mut s = Solid::new(
         "spitfire",
         "Round 4's spitfire, a fighter after the British one, in a box 104 by 26\n\
-         by 28: its origin the box's middle, its wheels at -14, its hook at\n\
-         (-51, 0, -9), its propeller, prop3, at (52, 0, 1.5). Its elliptical\n\
+         by 28: its origin the box's middle, its wheels at -14, no hook, its\n\
+         tail's tie at (-51, 0, -9), its propeller, prop3, at (52, 0, 1.5). Its elliptical\n\
          wing reaches 54 each way. Its roundels, sky band and exhausts are\n\
          spitfire_trim, drawn over it.",
     );
@@ -435,7 +435,6 @@ pub fn spitfire() -> Solid {
     }
     wheel(&mut s, [-46.0, 0.0, -12.2], 1.8, 1.4);
     s.beam([-45.0, 0.0, 1.0], [-46.0, 0.0, -11.5], 1.0, 1.0, 'b');
-    hook(&mut s, [-42.0, 0.0, 0.0], [-51.0, 0.0, -9.0]);
     s
 }
 
@@ -742,8 +741,8 @@ pub fn airliner() -> Solid {
     let mut s = Solid::new(
         "airliner",
         "Round 8's twin-jet airliner, the supercarrier's first plane, in a box 300\n\
-         by 44 by 56: its origin the box's middle, its wheels at -28, its hook at\n\
-         (-148, 0, -20), a fan, jet_fan, in each engine's mouth at (50, -60, -13)\n\
+         by 44 by 56: its origin the box's middle, its wheels at -28, no hook, its\n\
+         tail's tie at (-148, 0, -20), a fan, jet_fan, in each engine's mouth at (50, -60, -13)\n\
          and (50, 60, -13). Its swept wing reaches 150 each way, over the crew's\n\
          heads, with an engine slung under each half, and its tail is red.",
     );
@@ -776,7 +775,6 @@ pub fn airliner() -> Solid {
     }
     wheel(&mut s, [118.0, 0.0, -24.5], 3.5, 3.0);
     s.beam([118.0, 0.0, -16.0], [118.0, 0.0, -23.0], 1.6, 1.6, 'b');
-    hook(&mut s, [-120.0, 0.0, -6.0], [-148.0, 0.0, -20.0]);
     s
 }
 
@@ -810,7 +808,7 @@ pub fn jumbo() -> Solid {
     let mut s = Solid::new(
         "jumbo",
         "Round 9's jumbo jet, the largest plane, in a box 360 by 56 by 68: its\n\
-         origin the box's middle, its wheels at -34, its hook at (-178, 0, -24),\n\
+         origin the box's middle, its wheels at -34, no hook, its tail's tie at (-178, 0, -24),\n\
          a fan, jet_fan, in each of its four engines' mouths, at z -16. Its swept\n\
          wing reaches 190 each way, wider than the carrier's deck, and the hump\n\
          of its upper deck is behind the nose.",
@@ -842,7 +840,6 @@ pub fn jumbo() -> Solid {
         wheel(&mut s, [-6.0, 20.0 * side, -29.0], 5.0, 12.0);
     }
     wheel(&mut s, [140.0, 0.0, -30.0], 4.0, 4.0);
-    hook(&mut s, [-150.0, 0.0, -8.0], [-178.0, 0.0, -24.0]);
     s
 }
 
