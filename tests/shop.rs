@@ -128,7 +128,10 @@ fn a_opens_the_shop_at_the_computer_and_b_closes_it() {
             "> ANCHOR          $300",
             "  HEAVY ANCHOR    $800",
             "  PULSE GRENADE   $150",
-            "  PARACHUTE       $250"
+            "  PARACHUTE       $250",
+            "  CABLE SPOOL     $500",
+            "  POLE            $400",
+            "  DECK FAN        $600"
         ]
     );
     assert_eq!(
@@ -152,14 +155,14 @@ fn up_and_down_choose_a_row_and_the_player_stands_still_at_the_list() {
     at_the_computer(&mut world);
     tap(&mut world, &[A, DOWN]);
     assert_eq!(world.crew[0].shop, Some(1));
-    tap(&mut world, &[DOWN, DOWN, DOWN]);
+    tap(&mut world, &[DOWN, DOWN, DOWN, DOWN, DOWN, DOWN]);
     assert_eq!(world.crew[0].shop, Some(0), "down from the last row is the first");
     tap(&mut world, &[UP]);
-    assert_eq!(world.crew[0].shop, Some(3), "up from the first is the last");
+    assert_eq!(world.crew[0].shop, Some(6), "up from the first is the last");
     // An arrow held moves one row, and walks nowhere.
     let from = world.player(0).pos;
     fly(&mut world, 40, |_| UP);
-    assert_eq!(world.crew[0].shop, Some(2));
+    assert_eq!(world.crew[0].shop, Some(5));
     assert!((world.player(0).pos - from).length() < 0.5, "{:?}", world.player(0).pos);
 }
 
@@ -237,7 +240,7 @@ fn what_is_bought_while_it_flies_in_comes_in_the_same_crate() {
     assert!(has(&events, |event| *event == Event::Delivered { items: 4 }), "{events:?}");
     assert_eq!(world.money, 3000 - 300 - 800 - 150 - 250);
     // Each stands on the deck about the square, apart from the others.
-    let places: Vec<Vec3> = Item::ALL.iter().map(|item| good(&world, *item).1).collect();
+    let places: Vec<Vec3> = Item::ALL[..4].iter().map(|item| good(&world, *item).1).collect();
     for (index, place) in places.iter().enumerate() {
         assert!((*place - PAD_AT).ground().length() < 50.0 && place.z < 8.0, "{place:?}");
         for other in &places[..index] {
@@ -246,7 +249,7 @@ fn what_is_bought_while_it_flies_in_comes_in_the_same_crate() {
     }
     // What is bought after it has set down waits for its next trip.
     fly(&mut world, 30, |_| Input::NONE);
-    let events = tap(&mut world, &[A, UP, UP, A, B]);
+    let events = tap(&mut world, &[A, DOWN, DOWN, A, B]);
     assert!(has(&events, |event| *event == Event::Bought { seat: 0, item: Item::Grenade }));
     assert_eq!(world.orders, [Item::Grenade]);
     let mut events = fly(&mut world, 400, |_| Input::NONE);
@@ -352,7 +355,7 @@ fn an_anchor_tied_across_to_the_plane_is_dragged_and_stops_it() {
 fn a_grenade_is_taken_by_walking_over_it_thrown_and_goes_off() {
     let mut world = rich(1000);
     at_the_computer(&mut world);
-    tap(&mut world, &[A, UP, UP, A, B]);
+    tap(&mut world, &[A, DOWN, DOWN, A, B]);
     until_delivered(&mut world);
     let (grenade, lies) = good(&world, Item::Grenade);
     assert_eq!(world.name(grenade), "GRENADE");
@@ -425,7 +428,7 @@ fn a_pulse_slows_the_plane_ahead_of_it_and_throws_the_crew_beside_it() {
 fn a_run_that_ends_takes_what_it_bought_with_its_money() {
     let mut world = rich(1000);
     at_the_computer(&mut world);
-    tap(&mut world, &[A, A, UP, UP, A, UP, A, B]);
+    tap(&mut world, &[A, A, DOWN, DOWN, A, UP, A, B]);
     until_delivered(&mut world);
     let (_, lies) = good(&world, Item::Grenade);
     world.physics.place(PLAYER, vec3(lies.x - 6.0, lies.y, 10.0), Turn3::NONE);
@@ -455,7 +458,7 @@ fn the_shop_sells_no_more_than_the_deck_holds() {
     };
     let mut world = World::new(1, tuning);
     at_the_computer(&mut world);
-    tap(&mut world, &[A, UP]);
+    tap(&mut world, &[A, DOWN, DOWN]);
     let buys = vec![A; GOODS as usize + 3];
     let events = tap(&mut world, &buys);
     let bought = events.iter().filter(|(_, event)| matches!(event, Event::Bought { .. }));

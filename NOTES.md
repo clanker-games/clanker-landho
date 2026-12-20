@@ -11,7 +11,13 @@ v0.3, dated today, and commits nothing. -->
 
 ## Gameplay
 
+- Cable is no longer free: every line you tie across, arresting wires included, uses up a length of cable. A run starts with 3, the HUD shows what is left, and the shop sells a spool of 4 for $500. With none left the gun clicks empty and your plunger stays where it is.
+- Poles, $400 at the shop: walk over one to carry it, press Z (A on a pad) to plant it upright in front of you, and press it again beside it to pull it back up. A line clips onto a pole wherever you hit it and never pops off, so you can tie things up high and anywhere on the deck. Two poles can hold an arresting wire of their own, and a line strung between two poles higher than the hook is a barricade: the plane runs into it nose first and is held, for a little damage, no hook needed. A pole left in the plane's way snaps.
+- Deck fans, $600 at the shop: they blow on everything in front of them, the plane, the crew and the gear, hardest up close. Set two at the bow blowing toward the stern and they slow a biplane to a stop on their own. Press Z beside one to turn it the way you face.
+
 ## Interface
+
+- The shop's list is taller, with seven things to buy.
 
 ## Fixes
 

@@ -97,6 +97,10 @@ pub struct Good {
     pub id: u32,
     pub item: Item,
     pub fuse: u32,
+    /// For a pole, whether it stands planted in the deck, a fixed post,
+    /// rather than lying to be carried ([`crate::pole`]).
+    #[serde(default)]
+    pub planted: bool,
 }
 
 /// Where a delivery is.
@@ -141,7 +145,7 @@ impl Item {
         match self {
             Item::Anchor => Some(ANCHOR_SCALE),
             Item::HeavyAnchor => Some(HEAVY_ANCHOR_SCALE),
-            Item::Grenade | Item::Parachute => None,
+            Item::Grenade | Item::Parachute | Item::Cable | Item::Pole | Item::Fan => None,
         }
     }
 }
@@ -212,9 +216,22 @@ impl World {
             None if item == Item::Parachute => {
                 self.physics.add(id, crate::chute::pack_body(pos, vel))
             }
+            None if item == Item::Pole => {
+                let height = tuning.pole_height;
+                self.physics.add(id, crate::pole::pole_lying(pos, vel, height))
+            }
+            None if item == Item::Fan => {
+                let body = crate::fan::fan_body(pos, tuning.fan_mass * self.player_mass());
+                self.physics.add(id, body)
+            }
             None => self.physics.add(id, crate::grenade::grenade_body(pos, vel)),
         }
-        self.goods.push(Good { id, item, fuse });
+        self.goods.push(Good {
+            id,
+            item,
+            fuse,
+            planted: false,
+        });
         Some(id)
     }
 
@@ -235,6 +252,7 @@ impl World {
         for member in &mut self.crew {
             member.grenades = 0;
             member.chutes = 0;
+            member.poles = 0;
         }
         self.chutes.clear();
         // A crate still slung goes before the next step, as its sling does.
@@ -354,6 +372,12 @@ impl World {
         let count = cargo.len();
         let mut stood = 0;
         for (index, item) in cargo.into_iter().enumerate() {
+            // A spool is cable for the crew's store, and no body.
+            if item == Item::Cable {
+                self.cable += self.tuning.cable_spool;
+                stood += 1;
+                continue;
+            }
             let out = if count > 1 {
                 let spoke = Vec2::from_angle(TAU * index as f32 / count as f32) * RING;
                 vec3(spoke.x, spoke.y, 0.0)
@@ -363,6 +387,7 @@ impl World {
             let lift = match item {
                 Item::Grenade => crate::grenade::GRENADE_RADIUS,
                 Item::Parachute => crate::chute::PACK_SIZE.z / 2.0,
+                Item::Pole => crate::pole::POLE_SIDE / 2.0,
                 _ => 0.0,
             };
             let pos = ground + out + vec3(0.0, 0.0, lift);
@@ -521,6 +546,8 @@ impl World {
                         .no_shadow()
                         .tag("anchor", good.id);
                 }
+                None if good.item == Item::Pole => self.draw_pole(d, good.id, good.planted),
+                None if good.item == Item::Fan => self.draw_fan_good(d, good.id),
                 None if good.item == Item::Parachute => {
                     d.solid("chute_pack", body.pos)
                         .orient(body.turn)

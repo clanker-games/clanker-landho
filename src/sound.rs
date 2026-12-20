@@ -71,6 +71,13 @@ pub fn of(event: &Event, seat: u32) -> Option<&'static str> {
         Event::Parted { .. } => Some("reel_back"),
         // Only the player whose plunger it is hears it come back.
         Event::Missed { seat: who } => own(who).then_some("reel_back"),
+        Event::Planted { .. } => Some("set_down"),
+        Event::PulledUp { seat: who } | Event::FanTurned { seat: who } => own(who).then_some("clip"),
+        Event::PoleSnapped => Some("knocked"),
+        // A barricade thrums taut as a wire snagged does.
+        Event::Barricaded { .. } => Some("tie_across"),
+        // No cable to tie across with: the gun clicks empty, to its player.
+        Event::NoCable { seat: who } => own(who).then_some("reel_back"),
         Event::Dropped { seat: who } => own(who).then_some("unstick"),
         // A line torn off under strain is everyone's to hear.
         Event::Popped { .. } => Some("unstick"),

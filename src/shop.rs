@@ -26,9 +26,9 @@ pub const COMPUTER_AT: Vec3 = vec3(766.0, 92.0, 0.0);
 pub const COMPUTER_SIZE: Vec3 = vec3(12.0, 14.0, 24.0);
 
 /// The list on the screen: its panel, and where its lines are.
-const PANEL: Rect = Rect::new(120.0, 108.0, 400.0, 176.0);
-const ROWS_Y: f32 = 150.0;
-const ROW_STEP: f32 = 24.0;
+const PANEL: Rect = Rect::new(120.0, 76.0, 400.0, 236.0);
+const ROWS_Y: f32 = 112.0;
+const ROW_STEP: f32 = 22.0;
 
 /// A thing the shop sells.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -45,15 +45,24 @@ pub enum Item {
     /// A parachute: thrown, it sticks to what it meets and opens behind it
     /// once that goes fast.
     Parachute,
+    /// A spool of cable: each line tied across uses a length of it.
+    Cable,
+    /// A pole to plant in the deck and tie lines to, higher up.
+    Pole,
+    /// A deck fan, which blows on everything in front of it.
+    Fan,
 }
 
 impl Item {
     /// The shop's list, in its order.
-    pub const ALL: [Item; 4] = [
+    pub const ALL: [Item; 7] = [
         Item::Anchor,
         Item::HeavyAnchor,
         Item::Grenade,
         Item::Parachute,
+        Item::Cable,
+        Item::Pole,
+        Item::Fan,
     ];
 
     /// Its name on the shop's list.
@@ -63,6 +72,9 @@ impl Item {
             Item::HeavyAnchor => "HEAVY ANCHOR",
             Item::Grenade => "PULSE GRENADE",
             Item::Parachute => "PARACHUTE",
+            Item::Cable => "CABLE SPOOL",
+            Item::Pole => "POLE",
+            Item::Fan => "DECK FAN",
         }
     }
 
@@ -72,6 +84,9 @@ impl Item {
             Item::Anchor | Item::HeavyAnchor => "ANCHOR",
             Item::Grenade => "GRENADE",
             Item::Parachute => "PARACHUTE",
+            Item::Cable => "CABLE",
+            Item::Pole => "POLE",
+            Item::Fan => "FAN",
         }
     }
 
@@ -82,6 +97,9 @@ impl Item {
             Item::HeavyAnchor => "STOPS MORE. TOO HEAVY FOR ONE TO SHOVE.",
             Item::Grenade => "WALK OVER IT TO TAKE IT. {throw} THROWS IT.",
             Item::Parachute => "{chute} STICKS IT ON. OPENS AT SPEED.",
+            Item::Cable => "MORE CABLE. EACH TIE ACROSS USES A LENGTH.",
+            Item::Pole => "CARRY IT, {a} PLANTS IT. TIE LINES UP HIGH.",
+            Item::Fan => "BLOWS WHAT'S IN FRONT. {a} TURNS IT YOUR WAY.",
         }
     }
 
@@ -92,6 +110,9 @@ impl Item {
             Item::HeavyAnchor => tuning.heavy_anchor_price,
             Item::Grenade => tuning.grenade_price,
             Item::Parachute => tuning.chute_price,
+            Item::Cable => tuning.cable_price,
+            Item::Pole => tuning.pole_price,
+            Item::Fan => tuning.fan_price,
         }
     }
 }
@@ -114,6 +135,7 @@ impl World {
     /// The world with what a run starts with in its purse.
     pub(crate) fn with_start_money(mut self) -> World {
         self.money = self.tuning.start_money;
+        self.cable = self.tuning.start_cable;
         self
     }
 
@@ -151,7 +173,7 @@ impl World {
         let pocketed: u32 = self
             .crew
             .iter()
-            .map(|member| member.grenades + member.chutes)
+            .map(|member| member.grenades + member.chutes + member.poles)
             .sum();
         let held = self.goods.len() + self.orders.len() + aboard + pocketed as usize;
         (GOODS as usize).saturating_sub(held)

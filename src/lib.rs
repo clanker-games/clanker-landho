@@ -51,9 +51,11 @@
 
 pub mod button;
 pub mod chute;
+pub mod fan;
 pub mod grenade;
 pub mod hangar;
 pub mod models;
+pub mod pole;
 pub mod ragdoll;
 pub mod rescue;
 pub mod shop;
@@ -538,6 +540,21 @@ pub struct Tuning {
     pub chute_open: f32,
     pub chute_least: f32,
     pub chute_flight: u32,
+    pub start_cable: u32,
+    pub cable_price: u32,
+    pub cable_spool: u32,
+    pub pole_price: u32,
+    pub pole_height: f32,
+    pub pole_reach: f32,
+    pub pole_hit: f32,
+    pub barricade_hit: f32,
+    pub fan_price: u32,
+    pub fan_mass: f32,
+    pub fan_reach: f32,
+    pub fan_cone: f32,
+    pub fan_push: f32,
+    pub fan_brake: f32,
+    pub fan_turn_reach: f32,
     pub biplane: PlaneTuning,
     pub trainer: PlaneTuning,
     pub fighter: PlaneTuning,
@@ -678,10 +695,18 @@ pub struct Outcome {
 /// than stopping it short; past `wire_payout` it parts.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Wire {
-    /// The two rings, and where it is tied at each.
+    /// The two posts, a ring or a planted pole each, and where it is tied
+    /// at each.
     pub rings: (u32, u32),
     pub from: Vec3,
     pub to: Vec3,
+    /// Where it holds the plane, from the middle of its box in its own
+    /// frame: the hook, or for a barricade the place on its nose or wings
+    /// that ran into it.
+    pub grip: Vec3,
+    /// Whether it was strung higher than the hook passes, so the plane ran
+    /// into it rather than its hook snagging it.
+    pub barricade: bool,
     /// Its length as it was tied, and as it has paid out to now: from each
     /// ring to the hook, the two together.
     pub rest: f32,
@@ -704,6 +729,23 @@ pub fn crosses(a: Vec2, b: Vec2, c: Vec2, d: Vec2) -> bool {
     let (d1, d2) = (side(c, d, a), side(c, d, b));
     let (d3, d4) = (side(a, b, c), side(a, b, d));
     ((d1 > 0.0) != (d2 > 0.0)) && ((d3 > 0.0) != (d4 > 0.0)) && d1 != d2 && d3 != d4
+}
+
+/// Where the path from `a` to `b` crosses the line from `c` to `d`, seen
+/// from above, as the share of the way from `c` to `d`; None if they do not
+/// cross.
+pub fn crossing(a: Vec2, b: Vec2, c: Vec2, d: Vec2) -> Option<f32> {
+    if !crosses(a, b, c, d) {
+        return None;
+    }
+    let (r, q) = (b - a, d - c);
+    let across = r.x * q.y - r.y * q.x;
+    if across == 0.0 {
+        return None;
+    }
+    let gap = c - a;
+    let along = (gap.x * r.y - gap.y * r.x) / across;
+    Some(along.clamp(0.0, 1.0))
 }
 
 /// What has happened in the run, for the goals of `sim fuzz` and `sim search`.
@@ -729,6 +771,8 @@ pub struct Done {
     pub snagged: bool,
     pub parted: bool,
     pub chute_opened: bool,
+    pub planted: bool,
+    pub barricaded: bool,
 }
 
 /// A fact the game emits during a step, with the seat of the player it is
@@ -765,6 +809,8 @@ pub enum Event {
     Missed { seat: u32 },
     /// The player shot the line's other end to tie across.
     ShotAcross { seat: u32 },
+    /// The player tried to tie across with no cable left to do it with.
+    NoCable { seat: u32 },
     /// The line left the player and ties body `from`, where the plunger
     /// stuck, to body `to`, where its other end did.
     TiedAcross { seat: u32, from: u32, to: u32 },
@@ -815,6 +861,17 @@ pub enum Event {
     Parted { from: u32, to: u32 },
     /// The plane touched the island and crumpled a wing or its nose on it.
     Crumpled,
+    /// A player planted a pole in the deck.
+    Planted { seat: u32 },
+    /// A player pulled a planted pole up again, and carries it.
+    PulledUp { seat: u32 },
+    /// The plane ran into a planted pole and snapped it.
+    PoleSnapped,
+    /// A player turned a fan to blow the way they face.
+    FanTurned { seat: u32 },
+    /// The plane ran into a barricade, a wire strung between posts higher
+    /// than its hook passes.
+    Barricaded { from: u32, to: u32 },
     /// The plane is still on the deck, and paid.
     Caught { damage: f32, paid: u32 },
     /// The plane left the deck.
@@ -850,6 +907,8 @@ pub struct Member {
     pub grenades: u32,
     /// The parachutes in their pocket ([`chute`]).
     pub chutes: u32,
+    /// The poles they carry ([`pole`]).
+    pub poles: u32,
     /// The plunger gun's plunger.
     pub plunger: Plunger,
     /// Whether the rope is tied, the step it was tied at, and its length: the
@@ -902,6 +961,7 @@ impl Member {
             shop: None,
             grenades: 0,
             chutes: 0,
+            poles: 0,
             plunger: Plunger::Held,
             tied: false,
             tied_at: 0,
@@ -952,6 +1012,9 @@ pub struct World {
     pub round: u32,
     pub money: u32,
     pub lost: u32,
+    /// The lengths of cable the crew has to tie lines across with: each
+    /// tie across uses one, and the shop sells more by the spool.
+    pub cable: u32,
     /// How the last round ended, shown in its results.
     pub outcome: Option<Outcome>,
     /// What the crew bought and has on the deck, each a body ([`supply`]).
@@ -1385,6 +1448,9 @@ impl World {
                 self.drop_plunger(seat);
                 events.push(Event::Dropped { seat: who });
             }
+            Plunger::Stuck { .. } if across && self.cable == 0 => {
+                events.push(Event::NoCable { seat: who });
+            }
             Plunger::Stuck { to, length } if across => {
                 self.launch(seat, tail_id(seat));
                 let since = self.frame;
@@ -1555,7 +1621,7 @@ impl World {
     /// other is held by the plunger's suction alone, but for the plane's
     /// hook ([`World::on_the_hook`]).
     pub fn holds(&self, id: Option<u32>) -> bool {
-        id.is_none_or(|id| is_ring(id) || self.is_anchor(id))
+        id.is_none_or(|id| is_ring(id) || self.is_anchor(id) || self.is_pole(id))
     }
 
     /// Whether a line's end at `at` on body `id` holds: on a ring, an
@@ -1657,6 +1723,7 @@ impl World {
             return false;
         }
         self.ties.push(id);
+        self.cable = self.cable.saturating_sub(1);
         self.drop_plunger(seat);
         self.done.tied_across = true;
         events.push(Event::TiedAcross {
@@ -2133,83 +2200,127 @@ impl World {
         self.physics.mass(PLANE).map(|mass| mass + wings)
     }
 
-    /// Whether a line tied across is an arresting wire, ready to be snagged:
-    /// from a ring in the deck to another.
-    pub fn is_wire(joint: &Joint3) -> bool {
-        is_ring(joint.a) && joint.b.is_some_and(is_ring)
+    /// Whether a line tied across is a wire, ready to be snagged: from one
+    /// post to another, a ring in the deck or a planted pole each end.
+    pub fn is_wire(&self, joint: &Joint3) -> bool {
+        self.is_post(joint.a) && joint.b.is_some_and(|b| self.is_post(b))
     }
 
-    /// After the step: a line tied across from ring to ring that the plane's
-    /// hook passed over in the step, low enough, is snagged. It leaves the
-    /// rings' joint and becomes a [`Wire`] from each ring to the hook.
+    /// After the step: a wire that the plane passed over in the step, seen
+    /// from above, is snagged. Low enough at that place, no higher than
+    /// `wire_snag` and a little, the hook snags it as it passes, if the hook
+    /// is down; strung higher, up to the plane's top, its nose runs into it
+    /// and it is a barricade, which costs the plane `barricade_hit`. It
+    /// leaves its posts' joint and becomes a [`Wire`] from each post to
+    /// where it holds the plane.
     fn snag_wires(&mut self, events: &mut Vec<Event>) {
-        let (Some(plane), Some(hook)) = (self.plane(), self.hook()) else {
+        let (Some(plane), Some(hook)) = (self.plane().copied(), self.hook()) else {
             return;
         };
-        if hook.z > self.tuning.wire_snag {
-            return;
+        let model = self.flying().0;
+        let back = plane.vel * DT;
+        let snag = self.tuning.wire_snag;
+        let top = (model.wing_points().iter())
+            .map(|point| point.z)
+            .fold(model.size.z / 2.0, f32::max);
+        let nose = plane.pos + plane.turn.apply(vec3(model.size.x / 2.0, 0.0, 0.0));
+        let undo = plane.turn.inverse();
+        let mut snagged: Vec<(u32, Wire)> = Vec::new();
+        for tie in self.tie_lines() {
+            if !self.is_wire(tie) {
+                continue;
+            }
+            let (c, d) = (tie.from.ground(), tie.to.ground());
+            let height = |along: f32| tie.from.z + (tie.to.z - tie.from.z) * along;
+            let by_hook = (hook.z <= snag)
+                .then(|| crossing(hook.ground() - back.ground(), hook.ground(), c, d))
+                .flatten()
+                .filter(|along| height(*along) <= snag + 4.0)
+                .map(|_| (model.hook, false));
+            let by_nose = || {
+                let along = crossing(nose.ground() - back.ground(), nose.ground(), c, d)?;
+                let high = height(along);
+                let local_top = plane.pos.z + top;
+                (high > snag + 4.0 && high <= local_top).then(|| {
+                    let at = tie.from + (tie.to - tie.from) * along;
+                    let grip = undo.apply(vec3(nose.x, nose.y, at.z) - plane.pos);
+                    (grip, true)
+                })
+            };
+            let Some((grip, barricade)) = by_hook.or_else(by_nose) else {
+                continue;
+            };
+            let rest = match tie.kind {
+                JointKind3::Rope { length } => length,
+                _ => (tie.to - tie.from).length(),
+            };
+            let held = plane.pos + plane.turn.apply(grip);
+            let need = (held - tie.from).length() + (held - tie.to).length();
+            let wire = Wire {
+                rings: (tie.a, tie.b.unwrap_or(tie.a)),
+                from: tie.from,
+                to: tie.to,
+                grip,
+                barricade,
+                rest,
+                length: rest.max(need),
+                pull: 0.0,
+            };
+            snagged.push((tie.id, wire));
         }
-        let was = (hook - plane.vel * DT).ground();
-        let now = hook.ground();
-        let snagged: Vec<(u32, Wire)> = (self.tie_lines())
-            .filter(|tie| World::is_wire(tie) && crosses(was, now, tie.from.ground(), tie.to.ground()))
-            .map(|tie| {
-                let rest = match tie.kind {
-                    JointKind3::Rope { length } => length,
-                    _ => (tie.to - tie.from).length(),
-                };
-                let need = (hook - tie.from).length() + (hook - tie.to).length();
-                let wire = Wire {
-                    rings: (tie.a, tie.b.unwrap_or(tie.a)),
-                    from: tie.from,
-                    to: tie.to,
-                    rest,
-                    length: rest.max(need),
-                    pull: 0.0,
-                };
-                (tie.id, wire)
-            })
-            .collect();
         for (id, wire) in snagged {
             self.physics.unjoin(id);
             self.ties.retain(|tie| *tie != id);
             self.wires.push(wire);
-            self.done.snagged = true;
-            events.push(Event::Snagged {
-                from: wire.rings.0,
-                to: wire.rings.1,
-            });
+            let (from, to) = wire.rings;
+            if wire.barricade {
+                self.damage = (self.damage + self.tuning.barricade_hit).min(1.0);
+                self.done.barricaded = true;
+                events.push(Event::Barricaded { from, to });
+            } else {
+                self.done.snagged = true;
+                events.push(Event::Snagged { from, to });
+            }
         }
     }
 
-    /// Before the step: each snagged wire holds the plane back at its hook,
-    /// along the two lengths of it to the rings, while the hook draws it out:
-    /// `wire_brake` players' weight for each player on the deck, as the plane
-    /// is scaled, once it pays out at `wire_soft` or faster,
-    /// and less slower, so a plane at rest is not pulled back. Slack, it does
-    /// nothing. Paid out past `wire_payout`, it parts.
+    /// Where wire `wire` holds the plane now, if the plane is there.
+    pub fn grip(&self, wire: &Wire) -> Option<Vec3> {
+        let plane = self.plane()?;
+        Some(plane.pos + plane.turn.apply(wire.grip))
+    }
+
+    /// Before the step: each snagged wire holds the plane back where it
+    /// holds it, the hook or the nose, along the two lengths of it to its
+    /// posts, while the plane draws it out: `wire_brake` players' weight for
+    /// each player on the deck, as the plane is scaled, once it pays out at
+    /// `wire_soft` or faster, and less slower, so a plane at rest is not
+    /// pulled back. Slack, it does nothing. Paid out past `wire_payout`, it
+    /// parts.
     fn brake_wires(&mut self, events: &mut Vec<Event>) {
         if self.wires.is_empty() {
             return;
         }
-        let (Some(plane), Some(hook)) = (self.plane().copied(), self.hook()) else {
+        let Some(plane) = self.plane().copied() else {
             self.wires.clear();
             return;
         };
-        let arm = hook - plane.pos;
-        let spun = vec3(
-            plane.spin.y * arm.z - plane.spin.z * arm.y,
-            plane.spin.z * arm.x - plane.spin.x * arm.z,
-            plane.spin.x * arm.y - plane.spin.y * arm.x,
-        );
-        let going = plane.vel + spun;
         // Set, like the plane, for the crew on the deck.
         let crew = self.crew_size().max(1) as f32;
         let brake = self.tuning.wire_brake * self.weight() * crew;
         let (soft, payout) = (self.tuning.wire_soft.max(1.0), self.tuning.wire_payout);
         let mut parted = Vec::new();
+        let mut forces = Vec::new();
         for (index, wire) in self.wires.iter_mut().enumerate() {
-            let (a, b) = (hook - wire.from, hook - wire.to);
+            let arm = plane.turn.apply(wire.grip);
+            let held = plane.pos + arm;
+            let spun = vec3(
+                plane.spin.y * arm.z - plane.spin.z * arm.y,
+                plane.spin.z * arm.x - plane.spin.x * arm.z,
+                plane.spin.x * arm.y - plane.spin.y * arm.x,
+            );
+            let going = plane.vel + spun;
+            let (a, b) = (held - wire.from, held - wire.to);
             let need = a.length() + b.length();
             wire.pull = 0.0;
             if need < wire.length - 0.5 {
@@ -2225,10 +2336,13 @@ impl World {
             if rate <= 0.0 {
                 continue;
             }
-            let held = brake * (rate / soft).min(1.0);
-            let force = away * -held;
+            let pull = brake * (rate / soft).min(1.0);
+            let force = away * -pull;
             wire.pull = force.length();
-            self.physics.force(PLANE, force, Some(hook));
+            forces.push((force, held));
+        }
+        for (force, held) in forces {
+            self.physics.force(PLANE, force, Some(held));
         }
         for index in parted.into_iter().rev() {
             let wire = self.wires.remove(index);
@@ -2355,6 +2469,7 @@ impl World {
             events.push(Event::RunOver { money: self.money });
             self.round = 1;
             self.money = self.tuning.start_money;
+            self.cable = self.tuning.start_cable;
             self.lost = 0;
             self.clear_supplies(events);
         } else {
@@ -2539,10 +2654,16 @@ impl World {
             hints.push(Hint::key(buttons::A, "next plane"));
         } else if self.can_press(seat) {
             hints.push(Hint::key(buttons::A, "start the run"));
-        } else if self.phase == Phase::Waiting && !self.hangar() {
-            hints.push(Hint::note("button by the island starts"));
         } else if self.can_tie(seat) {
             hints.push(Hint::key(buttons::A, "tie the rope"));
+        } else if self.fan_near(seat).is_some() {
+            hints.push(Hint::key(buttons::A, "turn the fan"));
+        } else if self.pole_near(seat).is_some() {
+            hints.push(Hint::key(buttons::A, "pull up the pole"));
+        } else if self.plant_spot(seat).is_some() {
+            hints.push(Hint::key(buttons::A, "plant the pole"));
+        } else if self.phase == Phase::Waiting && !self.hangar() {
+            hints.push(Hint::note("button by the island starts"));
         } else if self.hook_near(seat) {
             hints.push(Hint::note("get by the hook to tie"));
         }
@@ -2553,7 +2674,11 @@ impl World {
                 Plunger::Stuck { .. } => {
                     hints.push(Hint::key("hold {fire}", "reel"));
                     hints.push(Hint::key(buttons::B, "drop"));
-                    hints.push(Hint::key("{tie}", "tie across"));
+                    if self.cable > 0 {
+                        hints.push(Hint::key("{tie}", "tie across"));
+                    } else {
+                        hints.push(Hint::note("no cable to tie across"));
+                    }
                 }
             }
             if member.grenades > 0 {
@@ -2701,7 +2826,7 @@ impl World {
         // and none at an end clipped onto a ring, an anchor or the hook. One
         // from ring to ring is an arresting wire, a dark steel cable.
         for tie in self.tie_lines() {
-            if World::is_wire(tie) {
+            if self.is_wire(tie) {
                 draw_cable(d, tie.from, tie.to, "tie", tie.id);
                 continue;
             }
@@ -2715,12 +2840,12 @@ impl World {
             }
         }
 
-        // Each snagged wire, from its rings to the plane's hook.
-        if let Some(hook) = self.hook() {
-            for (index, wire) in self.wires.iter().enumerate() {
+        // Each snagged wire, from its posts to where it holds the plane.
+        for (index, wire) in self.wires.iter().enumerate() {
+            if let Some(held) = self.grip(wire) {
                 let id = index as u32 * 2;
-                draw_cable(d, wire.from, hook, "wire", id);
-                draw_cable(d, wire.to, hook, "wire", id + 1);
+                draw_cable(d, wire.from, held, "wire", id);
+                draw_cable(d, wire.to, held, "wire", id + 1);
             }
         }
 
@@ -2788,7 +2913,12 @@ impl World {
             }
             // The grenades and the parachutes in their pocket, at the top
             // right.
-            let pockets = [("GRENADES", member.grenades), ("CHUTES", member.chutes)];
+            let pockets = [
+                ("CABLE", if self.hangar() { 0 } else { self.cable }),
+                ("GRENADES", member.grenades),
+                ("CHUTES", member.chutes),
+                ("POLES", member.poles),
+            ];
             let mut y = 34.0;
             for (name, count) in pockets {
                 if count == 0 {
@@ -2801,7 +2931,7 @@ impl World {
                 y += 20.0;
             }
         }
-        if let Some(banner) = self.banner(seat) {
+        if let Some(banner) = self.banner(seat).filter(|_| self.crew[seat].shop.is_none()) {
             let cell = 8.0 * TEXT_SCALE as f32;
             let width = buttons::shown_len(&banner) as f32 * cell;
             let at = vec2((CANVAS_SIZE.0 as f32 - width) / 2.0, 80.0);
@@ -2841,8 +2971,10 @@ impl World {
                     self.crew[seat].shop = Some(0);
                 } else if self.can_press(seat) {
                     self.press(seat, events);
-                } else {
+                } else if self.crew[seat].tied || self.can_tie(seat) {
                     self.tie_or_cut(seat, events);
+                } else if !self.aim_fan(seat, events) {
+                    self.work_pole(seat, events);
                 }
             }
             self.gun(seat, input, events);
@@ -2988,6 +3120,7 @@ impl Game for World {
             round: 1,
             money: 0,
             lost: 0,
+            cable: 0,
             outcome: None,
             goods: Vec::new(),
             orders: Vec::new(),
@@ -3032,6 +3165,8 @@ impl Game for World {
         if self.phase == Phase::Catch {
             self.brake_wires(events);
         }
+        self.snap_poles(events);
+        self.blow_fans();
         self.drag_chutes(events);
 
         let hits = self.physics.step();

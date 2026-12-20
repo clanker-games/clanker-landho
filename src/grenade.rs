@@ -90,11 +90,24 @@ impl World {
         let at = self.player(seat).pos;
         let reach = self.tuning.pickup_reach;
         let taken: Vec<u32> = (self.goods.iter())
-            .filter(|good| matches!(good.item, Item::Grenade | Item::Parachute) && good.fuse == 0)
+            .filter(|good| match good.item {
+                Item::Grenade | Item::Parachute => good.fuse == 0,
+                Item::Pole => !good.planted,
+                _ => false,
+            })
             .filter(|good| {
                 self.physics.body(good.id).is_some_and(|body| {
-                    let level = (body.pos - at).ground().length();
-                    level <= reach && (body.pos.z - at.z).abs() <= PLAYER_HEIGHT
+                    // A pole lying is taken anywhere along its length.
+                    let middle = match good.item {
+                        Item::Pole => {
+                            let along = body.turn.apply(vec3(1.0, 0.0, 0.0));
+                            let half = self.tuning.pole_height / 2.0;
+                            body.pos + along * (at - body.pos).dot(along).clamp(-half, half)
+                        }
+                        _ => body.pos,
+                    };
+                    let level = (middle - at).ground().length();
+                    level <= reach && (middle.z - at.z).abs() <= PLAYER_HEIGHT
                 })
             })
             .map(|good| good.id)
@@ -108,6 +121,7 @@ impl World {
             self.remove_good(id, events);
             match item {
                 Some(Item::Parachute) => self.crew[seat].chutes += 1,
+                Some(Item::Pole) => self.crew[seat].poles += 1,
                 _ => self.crew[seat].grenades += 1,
             }
             events.push(Event::PickedUp { seat: seat as u32 });

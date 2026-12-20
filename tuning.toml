@@ -105,6 +105,21 @@ chute_open = 100.0        # what a parachute is stuck to opens it by going faste
 chute_flight = 60         # the frames a thrown parachute sticks to what it meets; then it lies where it is, to be taken again
 island_hit = 0.35         # the damage, of 1, to a plane that touches the island at all: a wing or the nose crumpled on it, however slowly
 island_scrape = 0.3       # the damage each second it stays against it
+start_cable = 3           # the lengths of cable a run starts with: each line tied across, an arresting wire too, uses one up, and the round's end takes every line tied across with it
+cable_price = 500         # what a spool of cable costs at the shop
+cable_spool = 4           # the lengths of cable on a spool
+pole_price = 400          # what a pole costs
+pole_height = 48.0        # a planted pole's height, units: a player is 20 tall, and the plane's boxes are 24 to 46
+pole_reach = 16.0         # how near a planted pole a player must stand to pull it up with a
+pole_hit = 0.04           # the damage, of 1, to a plane that snaps a planted pole in its way
+barricade_hit = 0.08      # the damage, of 1, to a plane that runs into a wire strung between posts higher than its hook passes: a barricade, which needs no hook
+fan_price = 600           # what a deck fan costs
+fan_mass = 3.0            # a fan's mass, in players
+fan_reach = 360.0         # how far in front of a fan it blows; its push falls to nothing there
+fan_cone = 0.35           # how far to either side of the way it faces it blows, radians
+fan_push = 2.0            # its push on a player, a thing bought or the crate at the fan, in players' weight, whatever it weighs, but never more than three gravities: a player walks with 1.5, so near a fan no one walks against it
+fan_brake = 2.0           # its push on the plane at the fan, in players' weight for each player on the deck, as the plane is scaled
+fan_turn_reach = 26.0     # how near a fan a player must stand to turn it the way they face with a
 wire_snag = 14.0          # how high above the deck the hook may be and still snag a wire it passes over
 
 [biplane]                 # round 1's: one player and one rope

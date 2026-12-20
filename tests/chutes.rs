@@ -83,8 +83,8 @@ const B: Input = Input {
     b: true,
     ..Input::NONE
 };
-const UP: Input = Input {
-    up: true,
+const DOWN: Input = Input {
+    down: true,
     ..Input::NONE
 };
 
@@ -118,8 +118,8 @@ fn a_parachute_is_bought_flown_in_and_taken_from_the_deck() {
     );
     let mut world = World::new(1, tuning);
     stand_at(&mut world, COMPUTER_AT + vec3(8.0, -18.0, 0.0));
-    // The last row of the list, up from the first.
-    tap(&mut world, &[A, UP]);
+    // The fourth row of the list.
+    tap(&mut world, &[A, DOWN, DOWN, DOWN]);
     assert_eq!(
         world.shop_rows(0).expect("the list is open")[3],
         "> PARACHUTE       $250"
