@@ -49,6 +49,7 @@ fn tuned(run: &[&str]) -> Tuning {
         wire_payout: 260.0,
         wire_snag: 14.0,
         start_cable: 8,
+        start_rows: 99,
         island_hit: 0.35,
         island_scrape: 0.3,
         chute_drag: 1.8,

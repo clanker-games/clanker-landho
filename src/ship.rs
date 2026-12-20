@@ -141,6 +141,26 @@ impl Ship {
             .collect()
     }
 
+    /// The rings by rows, in the order the shop puts them in: a pair across
+    /// the deck at each place along its sides, from the stern forward, a
+    /// lone ring where the island leaves room for one alone, and last the
+    /// rings across the stern.
+    pub fn ring_rows(self) -> Vec<Vec<(u32, Vec3, f32)>> {
+        let rings = self.rings();
+        let mut places: Vec<f32> = Vec::new();
+        for (_, at, _) in &rings {
+            if at.x > RING_STERN && !places.contains(&at.x) {
+                places.push(at.x);
+            }
+        }
+        places.sort_by(f32::total_cmp);
+        let mut rows: Vec<Vec<(u32, Vec3, f32)>> = (places.iter())
+            .map(|x| rings.iter().filter(|(_, at, _)| at.x == *x).copied().collect())
+            .collect();
+        rows.push(rings.iter().filter(|(_, at, _)| at.x <= RING_STERN).copied().collect());
+        rows
+    }
+
     /// Whether `at`, seen from above, is over the deck.
     pub fn over_deck(self, at: Vec3) -> bool {
         (0.0..=self.length()).contains(&at.x) && at.y.abs() <= self.width() / 2.0

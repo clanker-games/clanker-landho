@@ -51,11 +51,16 @@ pub enum Item {
     Pole,
     /// A deck fan, which blows on everything in front of it.
     Fan,
+    /// The next row of rings in the deck, put in at once and kept for the
+    /// run.
+    RingRow,
+    /// A stack of boxes, to pile up and shove about.
+    Boxes,
 }
 
 impl Item {
     /// The shop's list, in its order.
-    pub const ALL: [Item; 7] = [
+    pub const ALL: [Item; 9] = [
         Item::Anchor,
         Item::HeavyAnchor,
         Item::Grenade,
@@ -63,6 +68,8 @@ impl Item {
         Item::Cable,
         Item::Pole,
         Item::Fan,
+        Item::RingRow,
+        Item::Boxes,
     ];
 
     /// Its name on the shop's list.
@@ -75,6 +82,8 @@ impl Item {
             Item::Cable => "CABLE SPOOL",
             Item::Pole => "POLE",
             Item::Fan => "DECK FAN",
+            Item::RingRow => "RING ROW",
+            Item::Boxes => "BOXES X5",
         }
     }
 
@@ -87,6 +96,8 @@ impl Item {
             Item::Cable => "CABLE",
             Item::Pole => "POLE",
             Item::Fan => "FAN",
+            Item::RingRow => "RING",
+            Item::Boxes => "BOX",
         }
     }
 
@@ -100,6 +111,8 @@ impl Item {
             Item::Cable => "MORE CABLE. EACH TIE ACROSS USES A LENGTH.",
             Item::Pole => "CARRY IT, {a} PLANTS IT. TIE LINES UP HIGH.",
             Item::Fan => "BLOWS WHAT'S IN FRONT. {a} TURNS IT YOUR WAY.",
+            Item::RingRow => "A PAIR OF RINGS IN THE DECK, FOR THE RUN.",
+            Item::Boxes => "FIVE BOXES TO PILE UP IN THE PLANE'S WAY.",
         }
     }
 
@@ -113,6 +126,8 @@ impl Item {
             Item::Cable => tuning.cable_price,
             Item::Pole => tuning.pole_price,
             Item::Fan => tuning.fan_price,
+            Item::RingRow => tuning.row_price,
+            Item::Boxes => tuning.boxes_price,
         }
     }
 }
@@ -170,21 +185,38 @@ impl World {
     /// lies on it, what is on order or in the helicopter's crate, and the
     /// grenades in the crew's pockets, each of which is a body once thrown.
     pub fn room(&self) -> usize {
-        let aboard = self.supply.as_ref().map_or(0, |supply| supply.cargo.len());
         let pocketed: u32 = self
             .crew
             .iter()
             .map(|member| member.grenades + member.chutes + member.poles)
             .sum();
-        let held = self.goods.len() + self.orders.len() + aboard + pocketed as usize;
+        let stack = self.tuning.box_stack.max(1) as usize;
+        let bodies = |items: &[Item]| -> usize {
+            items.iter().map(|item| if *item == Item::Boxes { stack } else { 1 }).sum()
+        };
+        let aboard = self.supply.as_ref().map_or(0, |supply| bodies(&supply.cargo));
+        let held = self.goods.len() + bodies(&self.orders) + aboard + pocketed as usize;
         (GOODS as usize).saturating_sub(held)
+    }
+
+    /// The boxes on the ship and on their way.
+    pub fn boxes(&self) -> u32 {
+        let on_deck = self.goods.iter().filter(|good| good.item == Item::Boxes).count() as u32;
+        let ordered = |items: &[Item]| items.iter().filter(|item| **item == Item::Boxes).count() as u32;
+        let aboard = self.supply.as_ref().map_or(0, |supply| ordered(&supply.cargo));
+        on_deck + (ordered(&self.orders) + aboard) * self.tuning.box_stack.max(1)
     }
 
     /// Why the shop will not sell `item` now, if it will not.
     pub fn refusal(&self, item: Item) -> Option<&'static str> {
+        let stack = self.tuning.box_stack.max(1);
         if self.money < item.price(&self.tuning) {
             Some("NOT ENOUGH MONEY.")
-        } else if self.room() == 0 {
+        } else if item == Item::RingRow {
+            self.all_rows().then_some("EVERY ROW OF RINGS IS IN.")
+        } else if item == Item::Boxes && self.boxes() + stack > self.tuning.box_most {
+            Some("NO ROOM FOR MORE BOXES.")
+        } else if self.room() < if item == Item::Boxes { stack as usize } else { 1 } {
             Some("NO ROOM ON THE DECK FOR MORE.")
         } else {
             None
@@ -198,7 +230,12 @@ impl World {
             return false;
         }
         self.money -= item.price(&self.tuning);
-        self.orders.push(item);
+        // A row of rings is the ship's own, put in at once.
+        if item == Item::RingRow {
+            self.put_in_row();
+        } else {
+            self.orders.push(item);
+        }
         self.done.bought = true;
         events.push(Event::Bought {
             seat: seat as u32,

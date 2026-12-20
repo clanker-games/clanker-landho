@@ -52,6 +52,7 @@ fn tuned(start: &str, big: &[&str]) -> Tuning {
         big_run: big.iter().map(|name| name.to_string()).collect(),
         start_money: 20_000,
         start_cable: 8,
+        start_rows: 99,
         wire_brake: 5.0,
         wire_soft: 40.0,
         wire_payout: 260.0,

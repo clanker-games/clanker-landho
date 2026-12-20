@@ -13,13 +13,15 @@ v0.3, dated today, and commits nothing. -->
 
 - Cable is no longer free: every line you tie across, arresting wires included, uses up a length of cable. A run starts with 3, the HUD shows what is left, and the shop sells a spool of 4 for $800. With none left the gun clicks empty and your plunger stays where it is.
 - Poles, $400 at the shop: walk over one to carry it, press Z (A on a pad) to plant it upright in front of you, and press it again beside it to pull it back up. A line clips onto a pole wherever you hit it and never pops off, so you can tie things up high and anywhere on the deck. Two poles can hold an arresting wire of their own, and a line strung between two poles higher than the hook is a barricade: the plane runs into it nose first and is held, for a little damage, no hook needed. A pole left in the plane's way snaps.
+- The deck's rings are now bought: a run starts with none, and each ring row, $500 at the shop, puts a pair across the deck, from the stern end forward, for the rest of the run, on the supercarrier too. Until then, the rope, anchors, poles and parachutes are what you have.
+- Boxes, five to a stack for $150, at most 30 on the ship: pile them up in the plane's way and watch it bounce through them, or shove them about.
 - Deck fans, $600 at the shop: they blow on everything in front of them, the plane, the crew and the gear, hardest up close. Set two at the bow blowing toward the stern and they slow a biplane to a stop on their own. Press Z beside one to turn it the way you face.
 
 - The supercarrier: once a run has flown the carrier's seven planes, the crew moves to a far bigger ship, half again as long and much wider, with more rings along its sides, and the gear you bought comes along. It brings two new planes: a twin-jet airliner in round 8 and a four-engined jumbo jet in round 9 and after, which takes seven arresting wires or four parachutes to stop. A run that ends starts again on the carrier.
 
 ## Interface
 
-- The shop's list is taller, with seven things to buy.
+- The shop's list is taller, with nine things to buy.
 
 ## Fixes
 

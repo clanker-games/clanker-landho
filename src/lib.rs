@@ -142,7 +142,7 @@ pub const SLING: u32 = 5;
 /// What the crew has bought and has on the deck, anchors and grenades, each a
 /// body: the most there may be, with what is on order and in the crew's
 /// pockets, and their ids.
-pub const GOODS: u32 = 24;
+pub const GOODS: u32 = 48;
 pub const GOOD_IDS: Range<u32> = 200..200 + GOODS;
 
 /// What the helicopter's pilot calls as `model` shows on the horizon, deadpan.
@@ -542,6 +542,12 @@ pub struct Tuning {
     pub start_cable: u32,
     pub cable_price: u32,
     pub cable_spool: u32,
+    pub start_rows: u32,
+    pub row_price: u32,
+    pub boxes_price: u32,
+    pub box_stack: u32,
+    pub box_most: u32,
+    pub box_mass: f32,
     pub pole_price: u32,
     pub pole_height: f32,
     pub pole_reach: f32,
@@ -1036,6 +1042,9 @@ pub struct World {
     pub crumpled: bool,
     /// The ship the run is on ([`ship`]).
     pub ship: Ship,
+    /// The rows of rings the crew has put in the deck, bought at the shop:
+    /// the first this many of [`Ship::ring_rows`], on either ship.
+    pub rows: u32,
     /// The round, from 1, what the run has been paid, and the planes it lost.
     pub round: u32,
     pub money: u32,
@@ -1170,14 +1179,14 @@ impl World {
     /// start.
     pub fn build(tuning: &Tuning) -> Physics3 {
         let mut physics = Physics3::new(UNITS_PER_METER, vec3(0.0, 0.0, -tuning.gravity));
-        World::build_ship(&mut physics, tuning, Ship::Carrier);
+        World::build_ship(&mut physics, tuning, Ship::Carrier, tuning.start_rows);
         physics.add(PLAYER, new_player(tuning, START));
         physics
     }
 
     /// The fixed bodies of ship `ship`: its deck, its island, the button,
     /// the shop's computer and the rings in its deck.
-    fn build_ship(physics: &mut Physics3, tuning: &Tuning, ship: Ship) {
+    fn build_ship(physics: &mut Physics3, tuning: &Tuning, ship: Ship, rows: u32) {
         let (center, size) = ship.deck_box();
         physics.add(
             DECK,
@@ -1190,13 +1199,54 @@ impl World {
         );
         physics.add(BUTTON, button::button_body(ship.button_at(), 0.5));
         physics.add(COMPUTER, shop::computer_body(ship.computer_at(), 0.5));
-        for (id, at, turn) in ship.rings() {
+        for (id, at, turn) in ship.ring_rows().into_iter().take(rows as usize).flatten() {
             let middle = at + vec3(0.0, 0.0, RING_SIZE.z / 2.0);
             let ring = NewBody3::fixed(Shape3::Box { size: RING_SIZE }, middle)
                 .turn(Turn3::about_z(turn))
                 .friction(0.5);
             physics.add(id, ring);
         }
+    }
+
+    /// The rings in the deck of the ship the run is on: the rows the crew
+    /// has bought, each its body's id, where it stands and its turn.
+    pub fn rings(&self) -> Vec<(u32, Vec3, f32)> {
+        let rows = self.ship.ring_rows();
+        rows.into_iter().take(self.rows as usize).flatten().collect()
+    }
+
+    /// Whether every row of rings the ship has is in.
+    pub fn all_rows(&self) -> bool {
+        self.rows as usize >= self.ship.ring_rows().len()
+    }
+
+    /// The rings in the deck back to the first `rows` rows, as a new run
+    /// starts with.
+    pub(crate) fn set_rows(&mut self, rows: u32) {
+        for (id, _, _) in self.ship.rings() {
+            self.physics.remove(id);
+        }
+        self.rows = 0;
+        for _ in 0..rows {
+            self.put_in_row();
+        }
+        self.rows = rows;
+    }
+
+    /// The next row of rings put in the deck, bought at the shop: it stays
+    /// for the run, on whichever ship it is on.
+    pub(crate) fn put_in_row(&mut self) {
+        let Some(row) = self.ship.ring_rows().into_iter().nth(self.rows as usize) else {
+            return;
+        };
+        for (id, at, turn) in row {
+            let middle = at + vec3(0.0, 0.0, RING_SIZE.z / 2.0);
+            let ring = NewBody3::fixed(Shape3::Box { size: RING_SIZE }, middle)
+                .turn(Turn3::about_z(turn))
+                .friction(0.5);
+            self.physics.add(id, ring);
+        }
+        self.rows += 1;
     }
 
     /// The run moves to ship `ship`: its fixed bodies in place of the last
@@ -1212,7 +1262,7 @@ impl World {
         for id in [DECK, ISLAND, BUTTON, COMPUTER] {
             self.physics.remove(id);
         }
-        World::build_ship(&mut self.physics, &self.tuning, ship);
+        World::build_ship(&mut self.physics, &self.tuning, ship, self.rows);
         self.ship = ship;
         for seat in self.seats().collect::<Vec<_>>() {
             if self.crew[seat].rescuing() {
@@ -2529,6 +2579,7 @@ impl World {
             self.round = 1;
             self.money = self.tuning.start_money;
             self.cable = self.tuning.start_cable;
+            self.set_rows(self.tuning.start_rows);
             self.lost = 0;
             self.clear_supplies(events);
         } else {
@@ -2849,7 +2900,7 @@ impl World {
 
         // The rings along each edge, too small to cast a shadow worth its
         // cost.
-        for (id, at, turn) in ship.rings() {
+        for (id, at, turn) in self.rings() {
             d.solid("deck_ring", at).turn(turn).no_shadow().tag("ring", id);
         }
 
@@ -3175,6 +3226,7 @@ impl Game for World {
         let mut crew: Vec<Member> = (0..SEATS).map(|_| Member::empty()).collect();
         crew[0].here = true;
         let hangar = tuning.start == "hangar";
+        let start_rows = tuning.start_rows;
         let mut world = World {
             rng: Rng::new(seed),
             tuning,
@@ -3190,6 +3242,7 @@ impl Game for World {
             still: 0,
             crumpled: false,
             ship: Ship::Carrier,
+            rows: start_rows,
             round: 1,
             money: 0,
             lost: 0,
@@ -3207,6 +3260,8 @@ impl Game for World {
         // The hangar stands on the supercarrier, which has room for the jets.
         if hangar {
             world.move_to(Ship::Supercarrier, &mut Vec::new());
+            let every = world.ship.ring_rows().len() as u32;
+            world.set_rows(every);
             world.physics.step();
         }
         world

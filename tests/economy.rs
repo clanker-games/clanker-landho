@@ -88,6 +88,30 @@ fn lay_wire(world: &mut World, x: f32) {
     assert!(has(&events, |event| matches!(event, Event::TiedAcross { .. })), "no wire at {x}: {events:?}");
 }
 
+/// Seat 0 buys `count` rows of rings at the shop, which go in at once.
+fn buy_rows(world: &mut World, count: u32) {
+    let computer = world.ship.computer_at();
+    stand_at(world, computer + vec3(8.0, -18.0, 0.0));
+    let row = Item::ALL.iter().position(|item| *item == Item::RingRow).expect("sold");
+    let mut presses = vec![A];
+    presses.extend(std::iter::repeat_n(Input { down: true, ..Input::NONE }, row));
+    presses.extend(std::iter::repeat_n(A, count as usize));
+    presses.push(Input { b: true, ..Input::NONE });
+    let (money, rows) = (world.money, world.rows);
+    tap(world, &presses);
+    assert_eq!(world.rows, rows + count);
+    assert_eq!(world.money, money - count * world.tuning.row_price, "the purse paid for it");
+}
+
+/// The rows of rings the deck needs for wires at each of `wires`.
+fn rows_for(world: &World, wires: &[f32]) -> u32 {
+    let rows = world.ship.ring_rows();
+    (wires.iter())
+        .map(|x| rows.iter().position(|row| row.iter().any(|(_, at, _)| at.x == *x)).expect("a row there") as u32 + 1)
+        .max()
+        .unwrap_or(0)
+}
+
 /// Seat 0 buys `spools` spools of cable and waits for them.
 fn buy_cable(world: &mut World, spools: u32) {
     let computer = world.ship.computer_at();
@@ -116,10 +140,12 @@ fn wires_for(plane: &str) -> Vec<f32> {
     match plane {
         "turboprop" => vec![100.0, 225.0],
         "cargo" => vec![100.0, 225.0, 350.0],
-        "bomber" => vec![6.0, 100.0, 225.0, 350.0, 475.0],
+        "bomber" => vec![100.0, 225.0, 350.0, 475.0, 600.0],
         "airliner" => vec![100.0, 225.0, 350.0, 475.0],
         "jumbo" => vec![100.0, 225.0, 350.0, 475.0, 600.0, 850.0, 975.0],
-        _ => vec![225.0],
+        // The biplane, bare-handed: the rope tied to its hook.
+        "biplane" => vec![],
+        _ => vec![100.0],
     }
 }
 
@@ -145,6 +171,12 @@ fn a_whole_run_pays_for_its_cable_and_catches_every_plane() {
             buy_cable(&mut world, spools);
             spent += spools * world.tuning.cable_price;
         }
+        let rows = rows_for(&world, &wires).saturating_sub(world.rows);
+        assert!(world.money >= rows * world.tuning.row_price, "round {round}: cannot pay for {rows} rows");
+        if rows > 0 {
+            buy_rows(&mut world, rows);
+            spent += rows * world.tuning.row_price;
+        }
         for x in &wires {
             lay_wire(&mut world, *x);
         }
@@ -156,8 +188,11 @@ fn a_whole_run_pays_for_its_cable_and_catches_every_plane() {
             Ship::Carrier => vec3(900.0, -140.0, 0.0),
             Ship::Supercarrier => vec3(1000.0, -240.0, 0.0),
         };
-        stand_at(&mut world, clear);
-        let events = fly(&mut world, 3000, |_| Input::NONE);
+        let rope = wires.is_empty();
+        stand_at(&mut world, if rope { vec3(520.0, 66.0, 0.0) } else { clear });
+        let events = fly(&mut world, 3000, |world| {
+            if rope && !world.crew[0].tied && world.can_tie(0) { A } else { Input::NONE }
+        });
         let paid = events.iter().find_map(|(_, event)| match event {
             Event::Caught { paid, .. } => Some(*paid),
             _ => None,
@@ -167,7 +202,7 @@ fn a_whole_run_pays_for_its_cable_and_catches_every_plane() {
         };
         earned += paid;
         println!(
-            "round {round:>2} {:<12} {plane:<10} {} wires, {spools} spools: paid ${paid:>5}, purse ${:>6}, cable {}",
+            "round {round:>2} {:<12} {plane:<10} {} wires, {spools} spools, {rows} rows: paid ${paid:>5}, purse ${:>6}, cable {}",
             world.ship.name(),
             wires.len(),
             world.money,
@@ -177,7 +212,7 @@ fn a_whole_run_pays_for_its_cable_and_catches_every_plane() {
         fly(&mut world, results, |_| Input::NONE);
     }
     assert_eq!(world.ship, Ship::Supercarrier);
-    // The cable cost something, and far less than the run earned.
-    println!("earned ${earned}, spent ${spent} on cable");
-    assert!(spent > 0 && spent * 8 < earned, "spent {spent} of {earned}");
+    // The cable and the rings cost something, and far less than the run earned.
+    println!("earned ${earned}, spent ${spent} on cable and rings");
+    assert!(spent > 0 && spent * 4 < earned, "spent {spent} of {earned}");
 }

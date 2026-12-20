@@ -56,6 +56,7 @@ fn tuned(run: &[&str]) -> Tuning {
         run: run.iter().map(|name| name.to_string()).collect(),
         start_money: 5000,
         start_cable: 3,
+        start_rows: 99,
         cable_price: 500,
         cable_spool: 4,
         pole_price: 400,
@@ -446,9 +447,101 @@ fn pictures() {
         }
         Input::NONE
     });
+    // A pile of boxes in the plane's path.
+    let mut world = World::new(1, Tuning { start_money: 100_000, start_rows: 2, ..tuned(&["biplane"]) });
+    for _ in 0..3 {
+        buy_and_wait(&mut world, row(Item::Boxes));
+    }
+    let boxes: Vec<u32> = (world.goods.iter()).filter(|good| good.item == Item::Boxes).map(|good| good.id).collect();
+    for (index, id) in boxes.iter().enumerate() {
+        let (layer, place) = (index / 6, index % 6);
+        let at = vec3(470.0 + (place / 3) as f32 * 13.0, (place % 3) as f32 * 13.0 - 13.0, 6.2 + layer as f32 * 12.5);
+        world.physics.place(*id, at, Turn3::NONE);
+        world.physics.set_velocity(*id, Vec3::ZERO);
+    }
+    stand_at(&mut world, vec3(380.0, -40.0, 0.0), 0.0);
+    aim_at(&mut world, vec3(480.0, 0.0, 10.0));
+    fly(&mut world, 20, |_| Input::NONE);
+    shoot(&world, "boxes_and_rings");
     // The shop's list.
     let mut world = World::new(1, tuned(&["biplane"]));
     stand_at(&mut world, COMPUTER_AT + vec3(8.0, -18.0, 0.0), 0.0);
     tap(&mut world, &[A, DOWN, DOWN, DOWN, DOWN]);
     shoot(&world, "shop_list");
+}
+
+#[test]
+fn a_run_starts_with_no_rings_and_the_shop_puts_in_a_row_at_a_time_for_the_run() {
+    let mut world = World::new(1, Tuning { start_rows: 0, ..tuned(&["biplane"]) });
+    assert!(world.rings().is_empty());
+    assert!(RING_IDS.clone().all(|id| world.physics.body(id).is_none()));
+    // A row is a pair across the deck at the stern's end, in at once.
+    stand_at(&mut world, COMPUTER_AT + vec3(8.0, -18.0, 0.0), 0.0);
+    let mut presses = vec![A];
+    presses.extend(std::iter::repeat_n(DOWN, row(Item::RingRow)));
+    presses.push(A);
+    let events = tap(&mut world, &presses);
+    assert!(has(&events, |event| *event == Event::Bought { seat: 0, item: Item::RingRow }));
+    assert_eq!((world.rows, world.money, world.on_its_way()), (1, 4500, 0));
+    let rings = world.rings();
+    assert_eq!(rings.len(), 2);
+    assert!(rings.iter().all(|(id, at, _)| at.x == 100.0 && world.physics.body(*id).is_some()));
+    assert!(rings[0].1.y * rings[1].1.y < 0.0, "one each side");
+    tap(&mut world, &[A, B]);
+    assert_eq!(world.rings()[2].1.x, 225.0);
+    // Every row in, and the shop sells no more.
+    world.money = 100_000;
+    let every = world.ship.ring_rows().len();
+    stand_at(&mut world, COMPUTER_AT + vec3(8.0, -18.0, 0.0), 0.0);
+    let mut presses = vec![A];
+    presses.extend(std::iter::repeat_n(DOWN, row(Item::RingRow)));
+    presses.extend(std::iter::repeat_n(A, every + 2));
+    presses.push(B);
+    tap(&mut world, &presses);
+    assert_eq!(world.rows as usize, every);
+    assert_eq!(world.rings().len(), RING_SPOTS.len());
+    assert_eq!(world.refusal(Item::RingRow), Some("EVERY ROW OF RINGS IS IN."));
+    // They stay for the round after, and go with the run.
+    let mut world = World::new(1, Tuning { start: "round".to_string(), start_rows: 2, ..tuned(&["biplane"]) });
+    assert_eq!(world.rings().len(), 4);
+    world.lost = 2;
+    fly(&mut world, 2000, |_| Input::NONE);
+    fly(&mut world, 300, |_| Input::NONE);
+    assert_eq!((world.round, world.rows, world.rings().len()), (1, 2, 4));
+}
+
+#[test]
+fn boxes_come_five_to_a_stack_to_at_most_thirty_and_the_plane_bounces_them() {
+    let mut world = World::new(1, Tuning { start_money: 100_000, ..tuned(&["biplane"]) });
+    let events = buy_and_wait(&mut world, row(Item::Boxes));
+    assert!(has(&events, |event| *event == Event::Delivered { items: 5 }), "{events:?}");
+    let boxes: Vec<u32> = (world.goods.iter()).filter(|good| good.item == Item::Boxes).map(|good| good.id).collect();
+    assert_eq!(boxes.len(), 5);
+    for id in &boxes {
+        let body = world.physics.body(*id).expect("a body");
+        assert!(body.pos.z < 30.0 && (body.pos - world.ship.pad_at()).ground().length() < 60.0, "{body:?}");
+    }
+    assert_eq!(world.name(boxes[0]), "BOX");
+    // Up to thirty, then the shop says so.
+    stand_at(&mut world, COMPUTER_AT + vec3(8.0, -18.0, 0.0), 0.0);
+    let mut presses = vec![A];
+    presses.extend(std::iter::repeat_n(DOWN, row(Item::Boxes)));
+    presses.extend(std::iter::repeat_n(A, 7));
+    tap(&mut world, &presses);
+    assert_eq!(world.boxes(), 30);
+    assert_eq!(world.shop_status(0).as_deref(), Some("NO ROOM FOR MORE BOXES."));
+    // A pile in the plane's path is knocked about by it.
+    for (index, id) in boxes.iter().enumerate() {
+        let at = vec3(420.0, (index as f32 - 2.0) * 13.0, 6.5);
+        world.physics.place(*id, at, Turn3::NONE);
+        world.physics.set_velocity(*id, Vec3::ZERO);
+    }
+    tap(&mut world, &[B]);
+    start(&mut world, vec3(900.0, -150.0, 0.0));
+    let events = fly(&mut world, 2400, |_| Input::NONE);
+    assert!(ending(&events).is_some());
+    let moved = (boxes.iter())
+        .filter(|id| world.physics.body(**id).is_none_or(|body| body.pos.x > 440.0 || body.pos.y.abs() > 40.0))
+        .count();
+    assert!(moved >= 3, "the plane hit {moved} of the pile");
 }

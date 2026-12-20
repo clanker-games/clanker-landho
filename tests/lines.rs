@@ -39,6 +39,7 @@ fn at(events: &[(u32, Event)], wanted: impl Fn(&Event) -> bool) -> Option<u32> {
 /// depend on set as they were tuned, so a retune does not break them.
 fn tuned() -> Tuning {
     Tuning {
+        start_rows: 99,
         tow_fall_speed: 140.0,
         tow_fall_frames: 6,
         plunger_hold: 11.0,

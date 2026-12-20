@@ -131,7 +131,9 @@ fn a_opens_the_shop_at_the_computer_and_b_closes_it() {
             "  PARACHUTE       $250",
             "  CABLE SPOOL     $800",
             "  POLE            $400",
-            "  DECK FAN        $600"
+            "  DECK FAN        $600",
+            "  RING ROW        $500",
+            "  BOXES X5        $150"
         ]
     );
     assert_eq!(
@@ -155,14 +157,14 @@ fn up_and_down_choose_a_row_and_the_player_stands_still_at_the_list() {
     at_the_computer(&mut world);
     tap(&mut world, &[A, DOWN]);
     assert_eq!(world.crew[0].shop, Some(1));
-    tap(&mut world, &[DOWN, DOWN, DOWN, DOWN, DOWN, DOWN]);
+    tap(&mut world, &[DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN]);
     assert_eq!(world.crew[0].shop, Some(0), "down from the last row is the first");
     tap(&mut world, &[UP]);
-    assert_eq!(world.crew[0].shop, Some(6), "up from the first is the last");
+    assert_eq!(world.crew[0].shop, Some(8), "up from the first is the last");
     // An arrow held moves one row, and walks nowhere.
     let from = world.player(0).pos;
     fly(&mut world, 40, |_| UP);
-    assert_eq!(world.crew[0].shop, Some(5));
+    assert_eq!(world.crew[0].shop, Some(7));
     assert!((world.player(0).pos - from).length() < 0.5, "{:?}", world.player(0).pos);
 }
 
@@ -468,7 +470,7 @@ fn the_shop_sells_no_more_than_the_deck_holds() {
     // All of it comes, a crate at a time, and stays within what the deck
     // holds.
     tap(&mut world, &[B]);
-    fly(&mut world, 3000, |_| Input::NONE);
+    fly(&mut world, 6000, |_| Input::NONE);
     assert_eq!(world.goods.len(), GOODS as usize);
     assert!(world.supply.is_none() && world.orders.is_empty());
 }

@@ -104,7 +104,7 @@ impl World {
         let crowded = near(ship.button_at(), 2.0 * CLEAR)
             || near(ship.computer_at(), 2.0 * CLEAR)
             || near(ship.pad_at(), 3.0 * CLEAR)
-            || ship.rings().iter().any(|(_, at, _)| near(*at, CLEAR))
+            || self.rings().iter().any(|(_, at, _)| near(*at, CLEAR))
             || self.poles().any(|(_, foot)| near(foot, CLEAR));
         (on_deck && !by_island && !crowded).then_some(spot)
     }

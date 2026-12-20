@@ -33,6 +33,9 @@ const PAD_SIDE: f32 = 44.0;
 /// The crate, a box of this side, and its density: it weighs about what a
 /// player does.
 pub const CRATE_SIDE: f32 = 18.0;
+
+/// A box the crew piles up: a cube of this side, drawn as a small crate.
+pub const BOX_SIDE: f32 = 12.0;
 const CRATE_DENSITY: f32 = 0.25;
 
 /// The most things one crate brings, and how far from its middle they stand
@@ -145,7 +148,13 @@ impl Item {
         match self {
             Item::Anchor => Some(ANCHOR_SCALE),
             Item::HeavyAnchor => Some(HEAVY_ANCHOR_SCALE),
-            Item::Grenade | Item::Parachute | Item::Cable | Item::Pole | Item::Fan => None,
+            Item::Grenade
+            | Item::Parachute
+            | Item::Cable
+            | Item::Pole
+            | Item::Fan
+            | Item::RingRow
+            | Item::Boxes => None,
         }
     }
 }
@@ -219,6 +228,16 @@ impl World {
             None if item == Item::Pole => {
                 let height = tuning.pole_height;
                 self.physics.add(id, crate::pole::pole_lying(pos, vel, height))
+            }
+            None if item == Item::Boxes => {
+                let mass = tuning.box_mass.max(0.01) * self.player_mass();
+                let density = mass / (BOX_SIDE * BOX_SIDE * BOX_SIDE);
+                let body = NewBody3::dynamic(Shape3::cube(BOX_SIDE), pos)
+                    .velocity(vel)
+                    .density(density.max(f32::MIN_POSITIVE))
+                    .friction(0.7)
+                    .damping(0.05, 1.0);
+                self.physics.add(id, body)
             }
             None if item == Item::Fan => {
                 let body = crate::fan::fan_body(pos, tuning.fan_mass * self.player_mass());
@@ -376,6 +395,23 @@ impl World {
             if item == Item::Cable {
                 self.cable += self.tuning.cable_spool;
                 stood += 1;
+                continue;
+            }
+            // A stack of boxes is a little pile of them: two rows of two on
+            // the deck and one on top, and so on.
+            if item == Item::Boxes {
+                let spoke = Vec2::from_angle(TAU * index as f32 / count.max(1) as f32) * RING;
+                let at = ground + vec3(spoke.x, spoke.y, 0.0);
+                for one in 0..self.tuning.box_stack {
+                    let layer = one / 4;
+                    let (across, along) = ((one % 2) as f32 - 0.5, ((one / 2) % 2) as f32 - 0.5);
+                    let spread = if layer == 0 { BOX_SIDE + 1.0 } else { 0.0 };
+                    let place = at
+                        + vec3(across * spread, along * spread, BOX_SIDE * (layer as f32 + 0.5) + 0.2);
+                    if self.add_good(Item::Boxes, place, Vec3::ZERO, 0).is_some() {
+                        stood += 1;
+                    }
+                }
                 continue;
             }
             let out = if count > 1 {
@@ -548,6 +584,13 @@ impl World {
                         .tag("anchor", good.id);
                 }
                 None if good.item == Item::Pole => self.draw_pole(d, good.id, good.planted),
+                None if good.item == Item::Boxes => {
+                    let foot = body.pos - body.turn.apply(vec3(0.0, 0.0, BOX_SIDE / 2.0));
+                    d.solid("crate", foot)
+                        .orient(body.turn)
+                        .scale(BOX_SIDE / CRATE_SIDE)
+                        .tag("box", good.id);
+                }
                 None if good.item == Item::Fan => self.draw_fan_good(d, good.id),
                 None if good.item == Item::Parachute => {
                     d.solid("chute_pack", body.pos)
