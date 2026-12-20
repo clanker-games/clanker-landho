@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::rescue::{ARRIVED, HOOK_RADIUS, SETTLED, SETTLED_SPEED, SLACK, toward};
 use crate::{
-    CRATE, DECK_WIDTH, Event, FALL_Z, GOOD_IDS, GOODS, Item, PAINT, PLANE_RED, SEATS, SLING, STEEL,
+    CRATE, Event, FALL_Z, GOOD_IDS, GOODS, Item, PAINT, PLANE_RED, SEATS, SLING, STEEL,
     SUPPLY, World, draw_line,
 };
 
@@ -324,8 +324,8 @@ impl World {
     fn dispatch(&mut self, events: &mut Vec<Event>) {
         let tuning = &self.tuning;
         let home = vec3(
-            PAD_AT.x,
-            DECK_WIDTH / 2.0 + tuning.heli_from,
+            self.ship.pad_at().x,
+            self.ship.width() / 2.0 + tuning.heli_from,
             tuning.heli_height,
         );
         let sling = tuning.supply_sling.max(1.0);
@@ -434,13 +434,14 @@ impl World {
         }
         let tuning = &self.tuning;
         let sling = tuning.supply_sling.max(1.0);
-        let over = vec3(PAD_AT.x, PAD_AT.y, tuning.heli_height);
+        let pad = self.ship.pad_at();
+        let over = vec3(pad.x, pad.y, tuning.heli_height);
         let (target, speed) = match supply.haul {
             Haul::Inbound | Haul::Hover => (over, tuning.heli_speed),
             // Down to where the crate stands on the deck with its sling
             // slack.
             Haul::Lower | Haul::LetGo => (
-                vec3(PAD_AT.x, PAD_AT.y, CRATE_SIDE + sling - SLACK * 2.0),
+                vec3(pad.x, pad.y, CRATE_SIDE + sling - SLACK * 2.0),
                 tuning.winch_speed,
             ),
             Haul::Away => (supply.home, tuning.heli_speed),
@@ -511,7 +512,7 @@ impl World {
             (vec3(half, 0.0, 0.0), vec3(3.0, PAD_SIDE, 0.3)),
         ];
         for (index, (from, size)) in strips.into_iter().enumerate() {
-            d.block(PAD_AT + from + vec3(0.0, 0.0, 0.15), size, PAINT)
+            d.block(self.ship.pad_at() + from + vec3(0.0, 0.0, 0.15), size, PAINT)
                 .tag("pad", index as u32);
         }
     }

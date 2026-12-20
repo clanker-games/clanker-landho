@@ -199,7 +199,45 @@ pub const BOMBER: PlaneModel = PlaneModel {
     ],
     trim: None,
 };
-pub const PLANES: [PlaneModel; 7] = [BIPLANE, TRAINER, FIGHTER, SPITFIRE, TURBOPROP, CARGO, BOMBER];
+/// The supercarrier's planes: round 8's twin-jet airliner and round 9's
+/// jumbo jet, longer than the bomber and with swept wings over the crew's
+/// heads, the jumbo's wider than the carrier's deck. Their engines are jets:
+/// what turns in each is the fan in its mouth.
+pub const AIRLINER: PlaneModel = PlaneModel {
+    name: "airliner",
+    shadow: "airliner_shadow",
+    size: vec3(300.0, 44.0, 56.0),
+    hook: vec3(-148.0, 0.0, -20.0),
+    prop: "jet_fan",
+    props: &[vec3(50.0, -60.0, -13.0), vec3(50.0, 60.0, -13.0)],
+    wings: &[
+        ring(-150.0, -40.0, 16.0, 4.0, 5.0),
+        ring(0.0, 44.0, 66.0, -4.0, 5.0),
+        ring(150.0, -40.0, 16.0, 4.0, 5.0),
+    ],
+    trim: None,
+};
+pub const JUMBO: PlaneModel = PlaneModel {
+    name: "jumbo",
+    shadow: "jumbo_shadow",
+    size: vec3(360.0, 56.0, 68.0),
+    hook: vec3(-178.0, 0.0, -24.0),
+    prop: "jet_fan",
+    props: &[
+        vec3(4.0, -124.0, -16.0),
+        vec3(42.0, -64.0, -16.0),
+        vec3(42.0, 64.0, -16.0),
+        vec3(4.0, 124.0, -16.0),
+    ],
+    wings: &[
+        ring(-190.0, -70.0, 20.0, 6.0, 6.0),
+        ring(0.0, 52.0, 84.0, -4.0, 6.0),
+        ring(190.0, -70.0, 20.0, 6.0, 6.0),
+    ],
+    trim: None,
+};
+pub const PLANES: [PlaneModel; 9] =
+    [BIPLANE, TRAINER, FIGHTER, SPITFIRE, TURBOPROP, CARGO, BOMBER, AIRLINER, JUMBO];
 
 /// On the helicopter, from its origin on the ground under its mast: where its
 /// rotor turns, where its tail rotor does, and the hook a load hangs from.

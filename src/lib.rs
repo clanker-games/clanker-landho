@@ -58,6 +58,7 @@ pub mod models;
 pub mod pole;
 pub mod ragdoll;
 pub mod rescue;
+pub mod ship;
 pub mod shop;
 pub mod sound;
 pub mod supply;
@@ -77,6 +78,7 @@ pub use ragdoll::{Gait, Pose, Ragdoll};
 pub use chute::Chute;
 pub use grenade::Blast;
 pub use rescue::{Heli, Lift};
+pub use ship::Ship;
 pub use shop::{COMPUTER_AT, Item};
 pub use supply::{Good, Haul, PAD_AT, Supply};
 
@@ -152,6 +154,8 @@ pub fn call(model: &PlaneModel) -> &'static str {
         "turboprop" => "INCOMING: REGIONAL TURBOPROP. ROUTINE.",
         "cargo" => "INCOMING: CARGO PLANE. FULLY LOADED.",
         "bomber" => "INCOMING: BOMBER. ALL HANDS.",
+        "airliner" => "INCOMING: AIRLINER. RUNNING LATE.",
+        "jumbo" => "INCOMING: JUMBO JET. GOOD LUCK.",
         _ => "INCOMING: BIPLANE. ROUTINE.",
     }
 }
@@ -196,15 +200,9 @@ pub const RING_IDS: Range<u32> = 20..20 + RING_SPOTS.len() as u32;
 
 /// Whether a body is a ring in the deck.
 pub fn is_ring(id: u32) -> bool {
-    RING_IDS.contains(&id)
+    (ship::FIRST_RING..ship::FIRST_RING + ship::MOST_RINGS).contains(&id)
 }
 
-/// Each ring's id, where it stands, and the turn of its length about the
-/// up axis: along the edge it stands by.
-pub fn rings() -> impl Iterator<Item = (u32, Vec3, f32)> {
-    let turn = |at: Vec3| if at.x <= RING_STERN { PI / 2.0 } else { 0.0 };
-    RING_IDS.zip(RING_SPOTS).map(move |(id, at)| (id, at, turn(at)))
-}
 
 /// Whether a body is the plane's: its box or its wings.
 pub fn is_plane(id: u32) -> bool {
@@ -434,6 +432,7 @@ pub const CHUTE: Act = Act::of(<World as Game>::ACTIONS, "chute");
 pub struct Tuning {
     pub start: String,
     pub run: Vec<String>,
+    pub big_run: Vec<String>,
     pub gravity: f32,
     pub walk_speed: f32,
     pub walk_strength: f32,
@@ -562,6 +561,8 @@ pub struct Tuning {
     pub turboprop: PlaneTuning,
     pub cargo: PlaneTuning,
     pub bomber: PlaneTuning,
+    pub airliner: PlaneTuning,
+    pub jumbo: PlaneTuning,
 }
 
 /// The numbers of one kind of plane, a table of `tuning.toml` named for its
@@ -604,13 +605,33 @@ impl Tuning {
     /// round, and every round past the last flies the last again; a name that
     /// is no plane's is the biplane, which a test holds `tuning.toml` clear of.
     pub fn plane(&self, round: u32) -> (PlaneModel, &PlaneTuning) {
-        let index = (round.max(1) as usize - 1).min(self.run.len().saturating_sub(1));
-        let name = self.run.get(index).map_or("biplane", String::as_str);
+        let name = match self.ship_of(round) {
+            Ship::Carrier => {
+                let index = (round.max(1) as usize - 1).min(self.run.len().saturating_sub(1));
+                self.run.get(index).map_or("biplane", String::as_str)
+            }
+            Ship::Supercarrier => {
+                let past = round as usize - self.run.len() - 1;
+                let index = past.min(self.big_run.len().saturating_sub(1));
+                self.big_run.get(index).map_or("biplane", String::as_str)
+            }
+        };
         let model = (models::PLANES.iter())
             .find(|model| model.name == name)
             .copied()
             .unwrap_or(models::BIPLANE);
         (model, self.plane_of(model.name))
+    }
+
+    /// The ship round `round` is on: the carrier for every plane of `run`,
+    /// and the supercarrier after them, if `big_run` names any planes, and
+    /// the carrier again for every round past `run` if it names none.
+    pub fn ship_of(&self, round: u32) -> Ship {
+        if self.big_run.is_empty() || round as usize <= self.run.len() {
+            Ship::Carrier
+        } else {
+            Ship::Supercarrier
+        }
     }
 
     /// The numbers of the plane named `name`, its table; the biplane's for a
@@ -623,6 +644,8 @@ impl Tuning {
             "turboprop" => &self.turboprop,
             "cargo" => &self.cargo,
             "bomber" => &self.bomber,
+            "airliner" => &self.airliner,
+            "jumbo" => &self.jumbo,
             _ => &self.biplane,
         }
     }
@@ -878,6 +901,9 @@ pub enum Event {
     Lost,
     /// The run lost its last plane; the next starts with nothing.
     RunOver { money: u32 },
+    /// The run moved to another ship: the supercarrier once the carrier's
+    /// planes are done, and the carrier again for a new run.
+    Moved { ship: Ship },
 }
 
 /// Everything of one player, by their seat: whether they are on the deck,
@@ -1008,6 +1034,8 @@ pub struct World {
     /// Whether the plane has touched the island this catch: a wing or the
     /// nose crumpled on it.
     pub crumpled: bool,
+    /// The ship the run is on ([`ship`]).
+    pub ship: Ship,
     /// The round, from 1, what the run has been paid, and the planes it lost.
     pub round: u32,
     pub money: u32,
@@ -1142,27 +1170,58 @@ impl World {
     /// start.
     pub fn build(tuning: &Tuning) -> Physics3 {
         let mut physics = Physics3::new(UNITS_PER_METER, vec3(0.0, 0.0, -tuning.gravity));
-        let (center, size) = DECK_BOX;
+        World::build_ship(&mut physics, tuning, Ship::Carrier);
+        physics.add(PLAYER, new_player(tuning, START));
+        physics
+    }
+
+    /// The fixed bodies of ship `ship`: its deck, its island, the button,
+    /// the shop's computer and the rings in its deck.
+    fn build_ship(physics: &mut Physics3, tuning: &Tuning, ship: Ship) {
+        let (center, size) = ship.deck_box();
         physics.add(
             DECK,
             NewBody3::fixed(Shape3::Box { size }, center).friction(tuning.deck_friction),
         );
-        let (center, size) = ISLAND_BOX;
+        let (center, size) = ship.island_box();
         physics.add(
             ISLAND,
             NewBody3::fixed(Shape3::Box { size }, center).friction(0.5),
         );
-        physics.add(BUTTON, button::button_body(0.5));
-        physics.add(COMPUTER, shop::computer_body(0.5));
-        for (id, at, turn) in rings() {
+        physics.add(BUTTON, button::button_body(ship.button_at(), 0.5));
+        physics.add(COMPUTER, shop::computer_body(ship.computer_at(), 0.5));
+        for (id, at, turn) in ship.rings() {
             let middle = at + vec3(0.0, 0.0, RING_SIZE.z / 2.0);
             let ring = NewBody3::fixed(Shape3::Box { size: RING_SIZE }, middle)
                 .turn(Turn3::about_z(turn))
                 .friction(0.5);
             physics.add(id, ring);
         }
-        physics.add(PLAYER, new_player(tuning, START));
-        physics
+    }
+
+    /// The run moves to ship `ship`: its fixed bodies in place of the last
+    /// ship's, and every player on the deck back at their start, where they
+    /// are on every ship. What the crew bought stands where it stood.
+    pub(crate) fn move_to(&mut self, ship: Ship, events: &mut Vec<Event>) {
+        if ship == self.ship {
+            return;
+        }
+        for (id, _, _) in self.ship.rings() {
+            self.physics.remove(id);
+        }
+        for id in [DECK, ISLAND, BUTTON, COMPUTER] {
+            self.physics.remove(id);
+        }
+        World::build_ship(&mut self.physics, &self.tuning, ship);
+        self.ship = ship;
+        for seat in self.seats().collect::<Vec<_>>() {
+            if self.crew[seat].rescuing() {
+                continue;
+            }
+            self.physics.place(player_id(seat), SPOTS[seat], Turn3::NONE);
+            self.physics.set_velocity(player_id(seat), Vec3::ZERO);
+        }
+        events.push(Event::Moved { ship });
     }
 
     /// Seat `seat`'s player on the deck, where they stand or lie. Panics for a
@@ -1998,7 +2057,7 @@ impl World {
         if heavy && fresh >= tuning.knock_unbraked && ahead.x.abs() > 0.1 {
             // Down the runway and off its end, past it by the time they come
             // down; aside only enough to be clear of its path.
-            let end = if ahead.x > 0.0 { DECK_LENGTH - at.x } else { at.x };
+            let end = if ahead.x > 0.0 { self.ship.length() - at.x } else { at.x };
             onward = onward.max((end + tuning.knock_overboard) / ahead.x.abs() / aloft);
             aside = tuning.knock_aside;
         }
@@ -2424,7 +2483,7 @@ impl World {
             events.push(Event::Lost);
             return;
         }
-        let on_deck = pos.z > 0.0 && (0.0..=DECK_LENGTH).contains(&pos.x);
+        let on_deck = pos.z > 0.0 && (0.0..=self.ship.length()).contains(&pos.x);
         self.still = if vel.length() < tuning.stop_speed && on_deck {
             self.still + 1
         } else {
@@ -2475,6 +2534,8 @@ impl World {
         } else {
             self.round += 1;
         }
+        let ship = self.tuning.ship_of(self.round);
+        self.move_to(ship, events);
         // The game as it ships waits at the button before each round, so the
         // crew has the time to shop and to drag what it bought into place.
         if self.waits() {
@@ -2566,6 +2627,12 @@ impl World {
         }
         match (self.phase, self.outcome) {
             _ if self.hangar() => Some("THE HANGAR. WALK ABOUT.".to_string()),
+            (Phase::Waiting, _)
+                if self.ship == Ship::Supercarrier
+                    && self.round as usize == self.tuning.run.len() + 1 =>
+            {
+                Some(format!("THE SUPERCARRIER. ROUND {} NEXT", self.round))
+            }
             (Phase::Waiting, _) if self.round > 1 => Some(format!(
                 "ROUND {} NEXT: SHOP OR PRESS THE BUTTON",
                 self.round
@@ -2749,29 +2816,32 @@ impl World {
             .tint(WARM, COOL)
             .haze(haze, tuning.haze_from, tuning.haze_full)
             .sky(SKY_TOP, HORIZON);
+        let ship = self.ship;
         d.block(
-            vec3(DECK_LENGTH / 2.0, 0.0, SEA_LEVEL - 50.0),
+            vec3(ship.length() / 2.0, 0.0, SEA_LEVEL - 50.0),
             vec3(6000.0, 6000.0, 100.0),
             SEA,
         )
         .no_shadow()
         .tag("sea", 0);
-        let (center, size) = HULL_BOX;
+        let (center, size) = ship.hull_box();
         d.block(center, size, HULL).tag("hull", 0);
-        let (center, size) = DECK_BOX;
+        let (center, size) = ship.deck_box();
         d.block(center, size, STEEL).tag("deck", DECK);
         let radar = models::spin(self.frame, models::RADAR_FRAMES);
-        models::draw_island(d, ISLAND_BOX.0, radar, ISLAND);
+        models::draw_island(d, ship.island_box().0, radar, ISLAND);
         // The paint: dashes down the middle and a line along each side.
-        for dash in 0..14u32 {
+        let dashes = ((ship.length() - 80.0) / 80.0) as u32;
+        for dash in 0..dashes {
             let x = 60.0 + dash as f32 * 80.0;
             d.block(vec3(x, 0.0, 0.15), vec3(40.0, 3.0, 0.3), PAINT)
                 .tag("paint", dash);
         }
-        for (side, y) in [(14u32, -150.0), (15, 150.0)] {
+        let line = ship.side_line();
+        for (side, y) in [(100u32, -line), (101, line)] {
             d.block(
-                vec3(DECK_LENGTH / 2.0, y, 0.15),
-                vec3(DECK_LENGTH, 2.0, 0.3),
+                vec3(ship.length() / 2.0, y, 0.15),
+                vec3(ship.length(), 2.0, 0.3),
                 PAINT,
             )
             .tag("paint", side);
@@ -2779,7 +2849,7 @@ impl World {
 
         // The rings along each edge, too small to cast a shadow worth its
         // cost.
-        for (id, at, turn) in rings() {
+        for (id, at, turn) in ship.rings() {
             d.solid("deck_ring", at).turn(turn).no_shadow().tag("ring", id);
         }
 
@@ -3000,14 +3070,15 @@ impl World {
             },
         );
         let (gravity, limp, limp_at) = (self.tuning.gravity, member.limp, member.limp_at);
+        let ship = self.ship;
         let pose = self.pose(seat);
         member.ragdoll.step(
             self.frame,
-            || Ragdoll::laid(gravity, limp_at, pose),
+            || Ragdoll::laid(gravity, limp_at, pose, ship),
             |ragdoll| match limp {
                 0 => {}
                 _ if ragdoll.laid_for == limp_at => ragdoll.follow(pose),
-                _ => *ragdoll = Ragdoll::laid(gravity, limp_at, pose),
+                _ => *ragdoll = Ragdoll::laid(gravity, limp_at, pose, ship),
             },
         );
     }
@@ -3103,7 +3174,8 @@ impl Game for World {
         };
         let mut crew: Vec<Member> = (0..SEATS).map(|_| Member::empty()).collect();
         crew[0].here = true;
-        World {
+        let hangar = tuning.start == "hangar";
+        let mut world = World {
             rng: Rng::new(seed),
             tuning,
             physics,
@@ -3117,6 +3189,7 @@ impl Game for World {
             damage: 0.0,
             still: 0,
             crumpled: false,
+            ship: Ship::Carrier,
             round: 1,
             money: 0,
             lost: 0,
@@ -3130,7 +3203,13 @@ impl Game for World {
             chutes: Vec::new(),
             done: Done::default(),
         }
-        .with_start_money()
+        .with_start_money();
+        // The hangar stands on the supercarrier, which has room for the jets.
+        if hangar {
+            world.move_to(Ship::Supercarrier, &mut Vec::new());
+            world.physics.step();
+        }
+        world
     }
 
     /// A game of one player: the first seat, and no one in the others.
@@ -3335,7 +3414,7 @@ impl Game for World {
         place.key("phase", self.phase as i32);
         place.key("tied", self.crew[0].tied);
         place.key("limp", self.crew[0].limp > 0);
-        place.at(pos.x as i32, (pos.y + DECK_WIDTH / 2.0) as i32);
+        place.at(pos.x as i32, (pos.y + self.ship.width() / 2.0) as i32);
     }
 
     /// A walk: a turn of the view, then one or two arrows held for a while,

@@ -14,8 +14,9 @@ use physics::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::models::{ROTOR_AT, ROTOR_FRAMES, SLING_AT, TAIL_ROTOR_AT, spin};
+use crate::ship::Ship;
 use crate::{
-    DECK_LENGTH, DECK_WIDTH, Event, FALL_Z, HULL, Member, PLAYER_HEIGHT, Plunger, SEA_LEVEL,
+    Event, FALL_Z, HULL, Member, PLAYER_HEIGHT, Plunger, SEA_LEVEL,
     SPOTS, World, draw_line, heli_id, player_id, winch_id,
 };
 
@@ -85,20 +86,20 @@ impl Member {
 /// The way out to sea from the ship's nearest side at `at`, level and of
 /// length 1, and how far out from that side `at` is, seen from above:
 /// negative under the deck.
-pub fn off_the_ship(at: Vec3) -> (Vec3, f32) {
-    let half = DECK_WIDTH / 2.0;
-    let near = vec3(at.x.clamp(0.0, DECK_LENGTH), at.y.clamp(-half, half), at.z);
+pub fn off_the_ship(ship: Ship, at: Vec3) -> (Vec3, f32) {
+    let (length, half) = (ship.length(), ship.width() / 2.0);
+    let near = vec3(at.x.clamp(0.0, length), at.y.clamp(-half, half), at.z);
     let gap = (at - near).ground();
     let far = gap.length();
     if far > 0.0 {
         return (vec3(gap.x / far, gap.y / far, 0.0), far);
     }
     let to_side = half - at.y.abs();
-    let to_end = at.x.min(DECK_LENGTH - at.x);
+    let to_end = at.x.min(length - at.x);
     if to_side <= to_end {
         (vec3(0.0, at.y.signum(), 0.0), -to_side)
     } else {
-        let end = if at.x < DECK_LENGTH / 2.0 { -1.0 } else { 1.0 };
+        let end = if at.x < length / 2.0 { -1.0 } else { 1.0 };
         (vec3(end, 0.0, 0.0), -to_end)
     }
 }
@@ -169,7 +170,7 @@ impl World {
                 ..heli
             },
             None => {
-                let (out, _) = off_the_ship(at);
+                let (out, _) = off_the_ship(self.ship, at);
                 let tuning = &self.tuning;
                 let home = vec3(at.x, at.y, 0.0) + out * tuning.heli_from
                     + vec3(0.0, 0.0, tuning.heli_height);
@@ -209,7 +210,7 @@ impl World {
         let tuning = &self.tuning;
         let lift = tuning.gravity + BUOYANCY * depth - SINK_DRAG * vel.z;
         let mut push = vec3(-vel.x * SWIM_DRAG, -vel.y * SWIM_DRAG, lift);
-        let (out, off) = off_the_ship(pos);
+        let (out, off) = off_the_ship(self.ship, pos);
         if off < tuning.sea_clear {
             push = push + out * tuning.sea_current;
         }
@@ -282,7 +283,7 @@ impl World {
         let who = seat as u32;
         match heli.lift {
             Lift::Inbound => {
-                let clear = off_the_ship(player).1 >= tuning.sea_clear - 1.0;
+                let clear = off_the_ship(self.ship, player).1 >= tuning.sea_clear - 1.0;
                 let afloat = player.z < SEA_LEVEL + PLAYER_HEIGHT;
                 if there && clear && afloat {
                     heli.line = (hook - player).length() + 1.0;

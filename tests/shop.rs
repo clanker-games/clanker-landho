@@ -129,7 +129,7 @@ fn a_opens_the_shop_at_the_computer_and_b_closes_it() {
             "  HEAVY ANCHOR    $800",
             "  PULSE GRENADE   $150",
             "  PARACHUTE       $250",
-            "  CABLE SPOOL     $500",
+            "  CABLE SPOOL     $800",
             "  POLE            $400",
             "  DECK FAN        $600"
         ]

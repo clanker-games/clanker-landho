@@ -74,6 +74,9 @@ pub fn of(event: &Event, seat: u32) -> Option<&'static str> {
         Event::Planted { .. } => Some("set_down"),
         Event::PulledUp { seat: who } | Event::FanTurned { seat: who } => own(who).then_some("clip"),
         Event::PoleSnapped => Some("knocked"),
+        // The ship's bell for a crew come aboard the supercarrier; a new run
+        // back on the carrier has the horn of the last one's end.
+        Event::Moved { ship } => (ship == crate::Ship::Supercarrier).then_some("incoming"),
         // A barricade thrums taut as a wire snagged does.
         Event::Barricaded { .. } => Some("tie_across"),
         // No cable to tie across with: the gun clicks empty, to its player.

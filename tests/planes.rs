@@ -7,7 +7,7 @@
 //! faster still, and a heavy anchor's line pops off its body.
 
 use engine::prelude::*;
-use landho::models::{BIPLANE, BOMBER, CARGO, FIGHTER, PlaneModel, SPITFIRE, TRAINER, TURBOPROP};
+use landho::models::{AIRLINER, BIPLANE, BOMBER, CARGO, FIGHTER, JUMBO, PlaneModel, SPITFIRE, TRAINER, TURBOPROP};
 use landho::{
     BUTTON_AT, COMPUTER_AT, Event, FIRE, Item, LIVES, PLANE, PLAYER, Phase, Plunger, TIE, Tuning,
     World, call, touchdown,
@@ -57,6 +57,7 @@ fn tuned(start: &str, run: &[&str]) -> Tuning {
     let mut tuning = Tuning {
         start: start.to_string(),
         run: run.iter().map(|name| name.to_string()).collect(),
+        big_run: Vec::new(),
         start_money: 3000,
         tow_fall_speed: 140.0,
         tow_fall_frames: 6,
@@ -213,19 +214,19 @@ fn a_run_flies_the_biplane_the_trainer_and_the_fighter_each_as_itself() {
 fn rounds_five_to_seven_fly_the_turboprop_the_cargo_plane_and_the_bomber_each_larger() {
     let tuning = Tuning::default();
     assert_eq!(
-        [4, 5, 6, 7, 8].map(|round| tuning.plane(round).0),
-        [SPITFIRE, TURBOPROP, CARGO, BOMBER, BOMBER],
+        [4, 5, 6, 7, 8, 9, 10].map(|round| tuning.plane(round).0),
+        [SPITFIRE, TURBOPROP, CARGO, BOMBER, AIRLINER, JUMBO, JUMBO],
         "the run as it ships"
     );
     // Each is longer, wider across its wings and heavier than the last.
     let span = |model: &PlaneModel| model.wing_points().iter().map(|point| point.y.abs()).fold(0.0, f32::max);
-    let run = [FIGHTER, TURBOPROP, CARGO, BOMBER];
+    let run = [FIGHTER, TURBOPROP, CARGO, BOMBER, AIRLINER, JUMBO];
     for pair in run.windows(2) {
         assert!(pair[1].size.x > pair[0].size.x + 20.0, "{} after {}", pair[1].name, pair[0].name);
         assert!(span(&pair[1]) > span(&pair[0]), "{} after {}", pair[1].name, pair[0].name);
         assert!(tuning.plane_of(pair[1].name).mass > tuning.plane_of(pair[0].name).mass, "{}", pair[1].name);
     }
-    for model in [TURBOPROP, CARGO, BOMBER] {
+    for model in [TURBOPROP, CARGO, BOMBER, AIRLINER, JUMBO] {
         let mut world = World::new(1, tuned("round", &[model.name]));
         let player = world.player_mass();
         let numbers = *world.flying().1;

@@ -21,7 +21,7 @@ use engine::trig::sin_cos;
 use physics::prelude::*;
 
 use crate::{
-    Tuning, DARK, DECK_BOX, ISLAND_BOX, PAINT, PLANE_RED, ROPE, SEA, STEEL, UNITS_PER_METER, VEST,
+    Tuning, DARK, PAINT, PLANE_RED, ROPE, SEA, STEEL, UNITS_PER_METER, VEST,
 };
 
 /// A part of the figure: its body's id in the ragdoll's world, where its
@@ -326,9 +326,9 @@ impl Ragdoll {
     /// The figure as it stands in `pose`, the gun held out, each limb moving
     /// with it, the vest a body that follows the capsule and the rest hung
     /// from it.
-    pub fn laid(gravity: f32, limp_at: u32, pose: Pose) -> Ragdoll {
+    pub fn laid(gravity: f32, limp_at: u32, pose: Pose, ship: crate::ship::Ship) -> Ragdoll {
         let mut physics = Physics3::new(UNITS_PER_METER, vec3(0.0, 0.0, -gravity));
-        for (id, (center, size)) in [(DECK, DECK_BOX), (ISLAND, ISLAND_BOX)] {
+        for (id, (center, size)) in [(DECK, ship.deck_box()), (ISLAND, ship.island_box())] {
             physics.add(id, NewBody3::fixed(Shape3::Box { size }, center));
         }
         let place = |at: Vec3| pose.pos + pose.turn.apply(at);

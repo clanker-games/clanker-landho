@@ -16,8 +16,8 @@ pub const BUTTON_AT: Vec3 = vec3(730.0, 90.0, 0.0);
 pub const BUTTON_SIZE: Vec3 = vec3(10.0, 10.0, 18.0);
 
 /// The post, a fixed box the crew bumps into and a plunger sticks to.
-pub fn button_body(friction: f32) -> NewBody3 {
-    let middle = BUTTON_AT + vec3(0.0, 0.0, BUTTON_SIZE.z / 2.0);
+pub fn button_body(at: Vec3, friction: f32) -> NewBody3 {
+    let middle = at + vec3(0.0, 0.0, BUTTON_SIZE.z / 2.0);
     NewBody3::fixed(Shape3::Box { size: BUTTON_SIZE }, middle).friction(friction)
 }
 
@@ -37,7 +37,7 @@ impl World {
         if self.phase != Phase::Waiting || !member.here || member.limp > 0 {
             return false;
         }
-        let gap = (self.player(seat).pos - BUTTON_AT).ground().length();
+        let gap = (self.player(seat).pos - self.ship.button_at()).ground().length();
         gap <= self.tuning.button_reach
     }
 
@@ -52,14 +52,15 @@ impl World {
     /// cap on it, which stands up while it waits to be pressed and is down
     /// while a run goes.
     pub(crate) fn draw_button(&self, d: &mut DrawList) {
-        d.block(BUTTON_AT + vec3(0.0, 0.0, 0.15), vec3(26.0, 26.0, 0.3), PAINT)
+        let at = self.ship.button_at();
+        d.block(at + vec3(0.0, 0.0, 0.15), vec3(26.0, 26.0, 0.3), PAINT)
             .tag("button", BUTTON);
         let size = BUTTON_SIZE;
-        d.block(BUTTON_AT + vec3(0.0, 0.0, size.z / 2.0), size, DARK)
+        d.block(at + vec3(0.0, 0.0, size.z / 2.0), size, DARK)
             .tag("button", BUTTON);
         let up = if self.phase == Phase::Waiting { 1.5 } else { 0.3 };
         d.block(
-            BUTTON_AT + vec3(0.0, 0.0, size.z + up),
+            at + vec3(0.0, 0.0, size.z + up),
             vec3(8.0, 8.0, 3.0),
             PLANE_RED,
         )

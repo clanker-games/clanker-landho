@@ -14,7 +14,7 @@ use physics::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    BUTTON_AT, CANVAS_SIZE, CHUTE, COMPUTER, DARK, Event, FIRE, GOODS, HUD_INK, HUD_SHADE, PAINT,
+    CANVAS_SIZE, CHUTE, COMPUTER, DARK, Event, FIRE, GOODS, HUD_INK, HUD_SHADE, PAINT,
     Phase, RETICLE_OFF, SEA, STEEL, TEXT_SCALE, THROW, TIE, Tuning, World,
 };
 
@@ -126,8 +126,8 @@ pub(crate) struct Fresh {
 }
 
 /// The computer's post, a fixed box.
-pub fn computer_body(friction: f32) -> NewBody3 {
-    let middle = COMPUTER_AT + vec3(0.0, 0.0, COMPUTER_SIZE.z / 2.0);
+pub fn computer_body(at: Vec3, friction: f32) -> NewBody3 {
+    let middle = at + vec3(0.0, 0.0, COMPUTER_SIZE.z / 2.0);
     NewBody3::fixed(Shape3::Box { size: COMPUTER_SIZE }, middle).friction(friction)
 }
 
@@ -148,7 +148,7 @@ impl World {
         if self.phase != Phase::Waiting || !member.here || member.limp > 0 {
             return false;
         }
-        let gap = (self.player(seat).pos - COMPUTER_AT).ground().length();
+        let gap = (self.player(seat).pos - self.ship.computer_at()).ground().length();
         gap <= self.tuning.shop_reach
     }
 
@@ -162,7 +162,8 @@ impl World {
             return true;
         }
         let at = self.player(seat).pos;
-        (at - COMPUTER_AT).ground().length() <= (at - BUTTON_AT).ground().length()
+        let (computer, button) = (self.ship.computer_at(), self.ship.button_at());
+        (at - computer).ground().length() <= (at - button).ground().length()
     }
 
     /// How many more things the crew may buy: what the deck holds, less what
@@ -321,16 +322,17 @@ impl World {
     /// and dark while a run goes.
     pub(crate) fn draw_computer(&self, d: &mut DrawList) {
         let open = self.phase == Phase::Waiting;
-        d.block(COMPUTER_AT + vec3(0.0, 0.0, 0.15), vec3(26.0, 26.0, 0.3), SEA)
+        let at = self.ship.computer_at();
+        d.block(at + vec3(0.0, 0.0, 0.15), vec3(26.0, 26.0, 0.3), SEA)
             .tag("shop", COMPUTER);
-        d.block(COMPUTER_AT + vec3(0.0, 0.0, 7.0), vec3(6.0, 6.0, 14.0), DARK)
+        d.block(at + vec3(0.0, 0.0, 7.0), vec3(6.0, 6.0, 14.0), DARK)
             .tag("shop", COMPUTER);
-        d.block(COMPUTER_AT + vec3(0.0, 0.0, 15.5), vec3(12.0, 14.0, 3.0), STEEL)
+        d.block(at + vec3(0.0, 0.0, 15.5), vec3(12.0, 14.0, 3.0), STEEL)
             .tag("shop", COMPUTER);
         // The screen faces the stern, where the crew comes from, in a steel
         // case that leans back toward the bow.
         let lean = Turn3::about(vec3(0.0, 1.0, 0.0), 0.3);
-        let middle = COMPUTER_AT + vec3(2.0, 0.0, 22.0);
+        let middle = at + vec3(2.0, 0.0, 22.0);
         d.block(middle, vec3(2.0, 14.0, 10.0), STEEL)
             .orient(lean)
             .tag("shop", COMPUTER);

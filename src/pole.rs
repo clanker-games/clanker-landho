@@ -15,10 +15,9 @@ use engine::prelude::*;
 use physics::prelude::*;
 
 use crate::{
-    DARK, DECK_LENGTH, DECK_WIDTH, Event, ISLAND_BOX, Item, PAINT, PLANE, PLAYER_RADIUS, Phase,
+    DARK, Event, Item, PAINT, PLANE, PLAYER_RADIUS, Phase,
     STEEL, World,
 };
-use crate::{BUTTON_AT, COMPUTER_AT, PAD_AT, rings};
 
 /// A pole's side, and how far from the deck's edges and the things on it a
 /// pole may be planted.
@@ -95,16 +94,17 @@ impl World {
         }
         let ahead = Vec2::from_angle(member.heading) * (PLAYER_RADIUS + POLE_SIDE / 2.0 + 4.0);
         let spot = vec3(player.pos.x + ahead.x, player.pos.y + ahead.y, 0.0);
-        let on_deck = (CLEAR..=DECK_LENGTH - CLEAR).contains(&spot.x)
-            && spot.y.abs() <= DECK_WIDTH / 2.0 - CLEAR;
-        let (island, size) = ISLAND_BOX;
+        let ship = self.ship;
+        let on_deck = (CLEAR..=ship.length() - CLEAR).contains(&spot.x)
+            && spot.y.abs() <= ship.width() / 2.0 - CLEAR;
+        let (island, size) = ship.island_box();
         let by_island = (spot.x - island.x).abs() <= size.x / 2.0 + CLEAR
             && (spot.y - island.y).abs() <= size.y / 2.0 + CLEAR;
         let near = |at: Vec3, gap: f32| (at - spot).ground().length() < gap;
-        let crowded = near(BUTTON_AT, 2.0 * CLEAR)
-            || near(COMPUTER_AT, 2.0 * CLEAR)
-            || near(PAD_AT, 3.0 * CLEAR)
-            || rings().any(|(_, at, _)| near(at, CLEAR))
+        let crowded = near(ship.button_at(), 2.0 * CLEAR)
+            || near(ship.computer_at(), 2.0 * CLEAR)
+            || near(ship.pad_at(), 3.0 * CLEAR)
+            || ship.rings().iter().any(|(_, at, _)| near(*at, CLEAR))
             || self.poles().any(|(_, foot)| near(foot, CLEAR));
         (on_deck && !by_island && !crowded).then_some(spot)
     }

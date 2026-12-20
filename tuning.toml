@@ -1,5 +1,6 @@
 start = "deck"           # where the game starts: "deck", the crew on the deck until someone presses the button by the island; "round", a run from its first round at once, for scripts that time a round from frame 0; or "hangar", every model stood on the deck to walk about and look at
-run = ["biplane", "trainer", "fighter", "spitfire", "turboprop", "cargo", "bomber"] # the plane each round of a run flies, in order, each a table below; every round past the last flies the last again
+run = ["biplane", "trainer", "fighter", "spitfire", "turboprop", "cargo", "bomber"] # the plane each round of a run flies on the carrier, in order, each a table below
+big_run = ["airliner", "jumbo"] # the planes the run flies after those, on the supercarrier, a longer and wider deck; every round past the last flies the last again. Empty, the carrier's last plane flies again on the carrier
 gravity = 400.0           # units a second squared down; 16 units are a meter
 walk_speed = 70.0         # the speed the arrows walk the player toward, units a second
 walk_strength = 1.5       # the most the player pushes itself along by, as a share of its weight
@@ -106,7 +107,7 @@ chute_flight = 60         # the frames a thrown parachute sticks to what it meet
 island_hit = 0.35         # the damage, of 1, to a plane that touches the island at all: a wing or the nose crumpled on it, however slowly
 island_scrape = 0.3       # the damage each second it stays against it
 start_cable = 3           # the lengths of cable a run starts with: each line tied across, an arresting wire too, uses one up, and the round's end takes every line tied across with it
-cable_price = 500         # what a spool of cable costs at the shop
+cable_price = 800         # what a spool of cable costs at the shop: 200 a length, so a wire costs about a twentieth of what a plane it helps stop pays
 cable_spool = 4           # the lengths of cable on a spool
 pole_price = 400          # what a pole costs
 pole_height = 48.0        # a planted pole's height, units: a player is 20 tall, and the plane's boxes are 24 to 46
@@ -156,3 +157,13 @@ value = 4000
 mass = 110.0
 speed = 220.0
 value = 6000
+
+[airliner]                # round 8's twin-jet airliner, the supercarrier's first: longer than the bomber, its swept wing over the crew's heads
+mass = 150.0
+speed = 260.0
+value = 9000
+
+[jumbo]                   # round 9's and every round after: a four-engined jumbo jet, the largest, its wing wider than the carrier's deck
+mass = 210.0
+speed = 270.0
+value = 13000

@@ -707,6 +707,157 @@ pub fn bomber() -> Solid {
     s
 }
 
+const AIRLINER_WING: [(f32, f32, f32, f32); 5] = [
+    (-150.0, -40.0, 16.0, 4.0),
+    (-56.0, 18.0, 46.0, -2.0),
+    (0.0, 44.0, 66.0, -4.0),
+    (56.0, 18.0, 46.0, -2.0),
+    (150.0, -40.0, 16.0, 4.0),
+];
+const AIRLINER_TAIL: [(f32, f32, f32, f32); 3] =
+    [(-48.0, -122.0, 14.0, 12.0), (0.0, -104.0, 30.0, 10.0), (48.0, -122.0, 14.0, 12.0)];
+const AIRLINER_FIN: [(f32, f32); 4] = [(-98.0, 18.0), (-132.0, 66.0), (-146.0, 66.0), (-150.0, 16.0)];
+/// Where each of the airliner's two jet engines is across, and its height.
+const AIRLINER_ENGINES: [f32; 2] = [-60.0, 60.0];
+const AIRLINER_ENGINE_Z: f32 = -13.0;
+
+pub fn airliner_shadow() -> Solid {
+    shadow(
+        "airliner_shadow",
+        "What casts the airliner's shadow, drawn inside it at the same place: open\n\
+         sheets, never seen.",
+        &[(136.0, 12.0, -15.0, 12.0), (110.0, 18.0, -18.0, 18.0), (-70.0, 18.0, -18.0, 18.0), (-146.0, 2.0, 11.0, 17.0)],
+        &[&AIRLINER_WING, &AIRLINER_TAIL],
+        &[(0.0, &AIRLINER_FIN)],
+    )
+}
+
+/// A fuselage's ring of eight with a window band: its sides 3 and 7, the
+/// walls, in `band`, the rest in `skin`.
+const fn walls(skin: char, band: char) -> [char; 8] {
+    [skin, skin, skin, band, skin, skin, skin, band]
+}
+
+pub fn airliner() -> Solid {
+    let mut s = Solid::new(
+        "airliner",
+        "Round 8's twin-jet airliner, the supercarrier's first plane, in a box 300\n\
+         by 44 by 56: its origin the box's middle, its wheels at -28, its hook at\n\
+         (-148, 0, -20), a fan, jet_fan, in each engine's mouth at (50, -60, -13)\n\
+         and (50, 60, -13). Its swept wing reaches 150 each way, over the crew's\n\
+         heads, with an engine slung under each half, and its tail is red.",
+    );
+    // A long white body, a window band down each side and a dark nose.
+    let band = walls('e', 'm');
+    s.patched(
+        &[
+            hull(150.0, 4.0, -6.0, 6.0, 1.5),
+            hull(138.0, 14.0, -16.0, 14.0, 4.0),
+            hull(116.0, 20.0, -20.0, 20.0, 6.0),
+            hull(-70.0, 20.0, -20.0, 20.0, 6.0),
+            hull(-124.0, 11.0, -4.0, 19.0, 3.0),
+            hull(-150.0, 3.0, 10.0, 18.0, 1.0),
+        ],
+        &[&['a'], &['e'], &band, &['e'], &['e']],
+        'e',
+    );
+    s.loft(&[cabin(137.0, 13.0, 8.0, 4.0, 10.0), cabin(126.0, 16.5, 11.0, 6.0, 15.0)], 'a');
+    wings(&mut s, &AIRLINER_WING, 5.0, 'd');
+    for y in AIRLINER_ENGINES {
+        nacelle(&mut s, (y, AIRLINER_ENGINE_Z), (54.0, 14.0), 8.0, ('e', 'c'));
+        s.block([32.0, y, -4.5], [22.0, 2.0, 6.0], 'd');
+    }
+    fin(&mut s, &AIRLINER_FIN, 3.0, 'r');
+    wings(&mut s, &AIRLINER_TAIL, 2.4, 'e');
+    // Two wide wheels under the wing's root, and the nose wheel.
+    for side in [-1.0, 1.0] {
+        wheel(&mut s, [-4.0, 16.0 * side, -23.5], 4.5, 7.0);
+        s.beam([-4.0, 16.0 * side, -12.0], [-4.0, 16.0 * side, -22.0], 2.0, 2.0, 'b');
+    }
+    wheel(&mut s, [118.0, 0.0, -24.5], 3.5, 3.0);
+    s.beam([118.0, 0.0, -16.0], [118.0, 0.0, -23.0], 1.6, 1.6, 'b');
+    hook(&mut s, [-120.0, 0.0, -6.0], [-148.0, 0.0, -20.0]);
+    s
+}
+
+const JUMBO_WING: [(f32, f32, f32, f32); 5] = [
+    (-190.0, -70.0, 20.0, 6.0),
+    (-68.0, 8.0, 58.0, -2.0),
+    (0.0, 52.0, 84.0, -4.0),
+    (68.0, 8.0, 58.0, -2.0),
+    (190.0, -70.0, 20.0, 6.0),
+];
+const JUMBO_TAIL: [(f32, f32, f32, f32); 3] =
+    [(-64.0, -152.0, 18.0, 12.0), (0.0, -130.0, 40.0, 10.0), (64.0, -152.0, 18.0, 12.0)];
+const JUMBO_FIN: [(f32, f32); 4] = [(-120.0, 20.0), (-160.0, 82.0), (-176.0, 82.0), (-180.0, 18.0)];
+/// Where each of the jumbo's four engines is across, how far ahead its mouth
+/// is, and its height.
+const JUMBO_ENGINES: [(f32, f32); 4] = [(-124.0, 4.0), (-64.0, 42.0), (64.0, 42.0), (124.0, 4.0)];
+const JUMBO_ENGINE_Z: f32 = -16.0;
+
+pub fn jumbo_shadow() -> Solid {
+    shadow(
+        "jumbo_shadow",
+        "What casts the jumbo's shadow, drawn inside it at the same place: open\n\
+         sheets, never seen.",
+        &[(160.0, 14.0, -18.0, 14.0), (128.0, 24.0, -24.0, 28.0), (-90.0, 24.0, -24.0, 22.0), (-176.0, 2.0, 13.0, 21.0)],
+        &[&JUMBO_WING, &JUMBO_TAIL],
+        &[(0.0, &JUMBO_FIN)],
+    )
+}
+
+pub fn jumbo() -> Solid {
+    let mut s = Solid::new(
+        "jumbo",
+        "Round 9's jumbo jet, the largest plane, in a box 360 by 56 by 68: its\n\
+         origin the box's middle, its wheels at -34, its hook at (-178, 0, -24),\n\
+         a fan, jet_fan, in each of its four engines' mouths, at z -16. Its swept\n\
+         wing reaches 190 each way, wider than the carrier's deck, and the hump\n\
+         of its upper deck is behind the nose.",
+    );
+    let band = walls('e', 'm');
+    s.patched(
+        &[
+            hull(180.0, 5.0, -8.0, 6.0, 2.0),
+            hull(164.0, 18.0, -22.0, 18.0, 5.0),
+            hull(136.0, 26.0, -26.0, 32.0, 8.0),
+            hull(64.0, 26.0, -26.0, 32.0, 8.0),
+            hull(30.0, 26.0, -26.0, 24.0, 7.0),
+            hull(-96.0, 26.0, -26.0, 24.0, 7.0),
+            hull(-150.0, 14.0, -6.0, 22.0, 3.0),
+            hull(-180.0, 3.0, 12.0, 22.0, 1.0),
+        ],
+        &[&['a'], &['e'], &band, &['e'], &band, &['e'], &['e']],
+        'e',
+    );
+    s.loft(&[cabin(170.0, 9.0, 6.0, 26.0, 30.0), cabin(158.0, 15.0, 11.0, 27.0, 34.0)], 'a');
+    wings(&mut s, &JUMBO_WING, 6.0, 'd');
+    for (y, mouth) in JUMBO_ENGINES {
+        nacelle(&mut s, (y, JUMBO_ENGINE_Z), (mouth + 2.0, mouth - 36.0), 8.0, ('e', 'c'));
+    }
+    fin(&mut s, &JUMBO_FIN, 3.2, 'm');
+    wings(&mut s, &JUMBO_TAIL, 2.8, 'e');
+    // Two broad bogies under the body, and the nose wheel.
+    for side in [-1.0, 1.0] {
+        wheel(&mut s, [-6.0, 20.0 * side, -29.0], 5.0, 12.0);
+    }
+    wheel(&mut s, [140.0, 0.0, -30.0], 4.0, 4.0);
+    hook(&mut s, [-150.0, 0.0, -8.0], [-178.0, 0.0, -24.0]);
+    s
+}
+
+/// The fan in a jet engine's mouth: a hub and a ring of short blades,
+/// turning about x.
+pub fn jet_fan() -> Solid {
+    prop(
+        "jet_fan",
+        "The fan in a jet engine's mouth, 13 across, eight short blades round a\n\
+         hub, turning about x through its origin, the back of its hub.",
+        8,
+        6.5,
+    )
+}
+
 /// A propeller of `blades`, turning about x through its origin, the middle of
 /// its hub's back.
 fn prop(name: &'static str, note: &'static str, blades: usize, reach: f32) -> Solid {
@@ -796,8 +947,13 @@ pub fn solids() -> Vec<Solid> {
         cargo_shadow(),
         bomber(),
         bomber_shadow(),
+        airliner(),
+        airliner_shadow(),
+        jumbo(),
+        jumbo_shadow(),
         prop2(),
         prop3(),
         prop4(),
+        jet_fan(),
     ]
 }

@@ -23,9 +23,10 @@ pub const HELI: Vec3 = vec3(300.0, 16.0, 84.0);
 const SLUNG: f32 = 44.0;
 
 /// The planes, each where its wheels stand, and the turn it is parked at: the
-/// four small ones ahead of the player at the start, astern, and the three
-/// large ones behind them, toward the bow.
-const PARKED: [(Vec3, f32); 7] = [
+/// four small ones ahead of the player at the start, astern, the three large
+/// ones behind them, toward the bow, and the two jets past the carrier's bow,
+/// on the supercarrier's longer deck, where the hangar is.
+const PARKED: [(Vec3, f32); 9] = [
     (vec3(330.0, -78.0, 0.0), 0.5),
     (vec3(214.0, 92.0, 0.0), -0.45),
     (vec3(196.0, -84.0, 0.0), 0.4),
@@ -33,12 +34,14 @@ const PARKED: [(Vec3, f32); 7] = [
     (vec3(640.0, -50.0, 0.0), -0.35),
     (vec3(860.0, -40.0, 0.0), 0.2),
     (vec3(1080.0, 10.0, 0.0), PI - 0.1),
+    (vec3(1380.0, -100.0, 0.0), 0.2),
+    (vec3(1630.0, 70.0, 0.0), PI - 0.12),
 ];
 
 /// Everything of the hangar, at step `frame`.
 pub fn draw(d: &mut DrawList, frame: u32) {
     // The planes: the biplane's propeller turning, the others' still.
-    let turning = [spin(frame, PROP_FRAMES), 0.6, 0.3, 0.4, 0.2, 0.9, 0.5];
+    let turning = [spin(frame, PROP_FRAMES), 0.6, 0.3, 0.4, 0.2, 0.9, 0.5, 0.1, 0.7];
     for (index, model) in PLANES.iter().enumerate() {
         let (at, heading) = PARKED[index];
         let pos = at + vec3(0.0, 0.0, model.size.z / 2.0);
