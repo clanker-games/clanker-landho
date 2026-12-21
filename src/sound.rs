@@ -71,12 +71,14 @@ pub fn of(event: &Event, seat: u32) -> Option<&'static str> {
         Event::Parted { .. } => Some("reel_back"),
         // Only the player whose plunger it is hears it come back.
         Event::Missed { seat: who } => own(who).then_some("reel_back"),
-        Event::Planted { .. } => Some("set_down"),
+        Event::Planted { .. } | Event::RampSet { .. } => Some("set_down"),
         Event::PulledUp { seat: who }
         | Event::FanTurned { seat: who }
+        | Event::RampLifted { seat: who }
+        | Event::Channel { seat: who, .. }
         | Event::NetTied { seat: who } => own(who).then_some("clip"),
         Event::NetHung { .. } => Some("set_down"),
-        Event::PoleSnapped => Some("knocked"),
+        Event::PoleSnapped | Event::RampKnocked => Some("knocked"),
         // The ship's bell for a crew come aboard the supercarrier; a new run
         // back on the carrier has the horn of the last one's end.
         Event::Moved { ship } => (ship == crate::Ship::Supercarrier).then_some("incoming"),
@@ -88,6 +90,11 @@ pub fn of(event: &Event, seat: u32) -> Option<&'static str> {
         // A line torn off under strain is everyone's to hear.
         Event::Popped { .. } => Some("unstick"),
         Event::Started { .. } => Some("button"),
+        // The detonator's click is its player's to hear; the pulse it sets
+        // off is everyone's.
+        Event::Detonated { seat: who, .. } => own(who).then_some("button"),
+        // A plane's wheels on a ramp thump as a touchdown does.
+        Event::Ramped => Some("touchdown"),
         Event::Fell { .. } => Some("splash"),
         Event::Winched { .. } => Some("clip"),
         Event::Rescued { .. } => Some("set_down"),

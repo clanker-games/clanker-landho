@@ -131,6 +131,12 @@ fan_cone = 0.35           # how far to either side of the way it faces it blows,
 fan_push = 2.0            # its push on a player, a thing bought or the crate at the fan, in players' weight, whatever it weighs, but never more than three gravities: a player walks with 1.5, so near a fan no one walks against it
 fan_brake = 2.0           # its push on the plane at the fan, in players' weight for each player on the deck, as the plane is scaled
 fan_turn_reach = 26.0     # how near a fan a player must stand to turn it the way they face with a
+detonator_price = 600     # what the detonator costs: bought once, it is the crew's for the run, and a grenade thrown then has no fuse but waits on a channel for its thrower's click
+channel_reach = 22.0      # how near a grenade a player must stand to set its channel with a; one that waits on none is taken by walking over it, within pickup_reach
+ramp_price = 350          # what a ramp costs
+ramp_slow = 0.05          # the share of its speed a plane loses to the jolt as it rolls up a set ramp, each ramp once a pass
+ramp_hit = 0.03           # the damage, of 1, of that jolt, and of knocking loose a ramp it meets from its side or its high end
+ramp_reach = 30.0         # how near a set ramp's middle a player must stand to lift it with a
 wire_snag = 14.0          # how high above the deck the hook may be and still snag a wire it passes over
 
 [biplane]                 # round 1's: one player and one rope

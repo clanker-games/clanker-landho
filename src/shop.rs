@@ -5,16 +5,22 @@
 //! What is bought is on order, and the supply helicopter brings it in a crate
 //! ([`crate::supply`]).
 //!
+//! The list may be longer than the screen is tall: [`SHOP_ROWS`] of its rows
+//! are drawn, the ones about the chosen row ([`window`]), with a mark above
+//! or below them where the list goes on.
+//!
 //! The money is the crew's, the run's, so anyone may spend it. The list is a
 //! player's own: which row they have chosen is in their [`crate::Member`],
 //! and only they see it.
+
+use std::ops::Range;
 
 use engine::prelude::*;
 use physics::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    CANVAS_SIZE, CHUTE, COMPUTER, DARK, Event, FIRE, GOODS, HUD_INK, HUD_SHADE, PAINT,
+    CANVAS_SIZE, CHUTE, COMPUTER, DARK, DETONATE, Event, FIRE, GOODS, HUD_INK, HUD_SHADE, PAINT,
     Phase, RETICLE_OFF, SEA, STEEL, TEXT_SCALE, THROW, TIE, Tuning, World,
 };
 
@@ -26,9 +32,34 @@ pub const COMPUTER_AT: Vec3 = vec3(766.0, 92.0, 0.0);
 pub const COMPUTER_SIZE: Vec3 = vec3(12.0, 14.0, 24.0);
 
 /// The list on the screen: its panel, and where its lines are.
-const PANEL: Rect = Rect::new(120.0, 56.0, 400.0, 280.0);
-const ROWS_Y: f32 = 92.0;
+const PANEL: Rect = Rect::new(120.0, 40.0, 400.0, 296.0);
+const ROWS_Y: f32 = 88.0;
 const ROW_STEP: f32 = 21.0;
+
+/// The most rows of the list on the screen at once. A list of more scrolls
+/// with the chosen row.
+pub const SHOP_ROWS: usize = 10;
+
+/// Under the last row on the screen, and the two lines of small text under
+/// the list: the mark that it goes on has the gap between.
+const ROWS_END: f32 = ROWS_Y + (SHOP_ROWS - 1) as f32 * ROW_STEP + 8.0 * TEXT_SCALE as f32;
+const UNDER_Y: f32 = ROWS_END + 18.0;
+
+// The panel is on the canvas, above the hint bar, and holds its last line.
+const _: () = assert!(PANEL.x + PANEL.w <= CANVAS_SIZE.0 as f32);
+const _: () = assert!(PANEL.y + PANEL.h <= crate::BAR.band.y);
+const _: () = assert!(UNDER_Y + 22.0 <= PANEL.y + PANEL.h);
+
+/// The rows on the screen of a list of `rows` whose chosen row is `chosen`,
+/// `shown` of them at most: the chosen row is in the middle where the list
+/// goes on both ways, and the window stops at the list's ends. It follows
+/// from the chosen row alone, so the list keeps no place of its own.
+pub fn window(chosen: usize, rows: usize, shown: usize) -> Range<usize> {
+    let shown = shown.min(rows);
+    let chosen = chosen.min(rows.saturating_sub(1));
+    let top = chosen.saturating_sub(shown / 2).min(rows - shown);
+    top..top + shown
+}
 
 /// A thing the shop sells.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -59,11 +90,17 @@ pub enum Item {
     /// A net to hang between two planted poles, which catches a plane by
     /// its nose, hook or no hook.
     Net,
+    /// The detonator, the crew's for the run: a grenade thrown has no fuse
+    /// and waits on a channel for its thrower's click ([`crate::detonator`]).
+    Detonator,
+    /// A ramp, a wedge the plane's wheels ride up and drop off
+    /// ([`crate::ramp`]).
+    Ramp,
 }
 
 impl Item {
     /// The shop's list, in its order.
-    pub const ALL: [Item; 10] = [
+    pub const ALL: [Item; 12] = [
         Item::Anchor,
         Item::HeavyAnchor,
         Item::Grenade,
@@ -74,6 +111,8 @@ impl Item {
         Item::RingRow,
         Item::Boxes,
         Item::Net,
+        Item::Detonator,
+        Item::Ramp,
     ];
 
     /// Its name on the shop's list.
@@ -89,6 +128,8 @@ impl Item {
             Item::RingRow => "RING ROW",
             Item::Boxes => "BOXES X5",
             Item::Net => "NET",
+            Item::Detonator => "DETONATOR",
+            Item::Ramp => "RAMP",
         }
     }
 
@@ -104,6 +145,8 @@ impl Item {
             Item::RingRow => "RING",
             Item::Boxes => "BOX",
             Item::Net => "NET",
+            Item::Detonator => "DETONATOR",
+            Item::Ramp => "RAMP",
         }
     }
 
@@ -120,6 +163,8 @@ impl Item {
             Item::RingRow => "A PAIR OF RINGS IN THE DECK, FOR THE RUN.",
             Item::Boxes => "FIVE BOXES TO PILE UP IN THE PLANE'S WAY.",
             Item::Net => "{a} AT TWO POLES HANGS IT. CATCHES ANY PLANE.",
+            Item::Detonator => "NO FUSES: {detonate} SETS OFF CHANNEL 1, THEN 2, 3.",
+            Item::Ramp => "{a} SETS IT. JOLTS A PLANE SLOWER, AT A COST.",
         }
     }
 
@@ -136,6 +181,8 @@ impl Item {
             Item::RingRow => tuning.row_price,
             Item::Boxes => tuning.boxes_price,
             Item::Net => tuning.net_price,
+            Item::Detonator => tuning.detonator_price,
+            Item::Ramp => tuning.ramp_price,
         }
     }
 }
@@ -146,6 +193,16 @@ pub(crate) struct Fresh {
     pub a: bool,
     pub up: bool,
     pub down: bool,
+}
+
+/// The mark that the list goes on, at `at`: an arrowhead the way it goes, up
+/// or down, and how many rows are off the screen that way.
+fn more(d: &mut DrawList, at: Vec2, count: usize, up: bool) {
+    let (tip, base) = if up { (at.y + 1.0, at.y + 7.0) } else { (at.y + 7.0, at.y + 1.0) };
+    d.triangle(vec2(at.x, base), vec2(at.x + 10.0, base), vec2(at.x + 5.0, tip), PAINT)
+        .tag("hud", 8);
+    d.text(vec2(at.x + 16.0, at.y), format!("{count} MORE"), PAINT)
+        .tag("hud", 8);
 }
 
 /// The computer's post, a fixed box.
@@ -196,7 +253,9 @@ impl World {
         let pocketed: u32 = self
             .crew
             .iter()
-            .map(|member| member.grenades + member.chutes + member.poles + member.nets)
+            .map(|member| {
+                member.grenades + member.chutes + member.poles + member.nets + member.ramps
+            })
             .sum();
         let stack = self.tuning.box_stack.max(1) as usize;
         let bodies = |items: &[Item]| -> usize {
@@ -222,6 +281,8 @@ impl World {
             Some("NOT ENOUGH MONEY.")
         } else if item == Item::RingRow {
             self.all_rows().then_some("EVERY ROW OF RINGS IS IN.")
+        } else if item == Item::Detonator {
+            self.detonator.then_some("THE CREW HAS ITS DETONATOR.")
         } else if item == Item::Boxes && self.boxes() + stack > self.tuning.box_most {
             Some("NO ROOM FOR MORE BOXES.")
         } else if self.room() < if item == Item::Boxes { stack as usize } else { 1 } {
@@ -241,6 +302,9 @@ impl World {
         // A row of rings is the ship's own, put in at once.
         if item == Item::RingRow {
             self.put_in_row();
+        } else if item == Item::Detonator {
+            // The detonator is the crew's at once, each player's own clicker.
+            self.detonator = true;
         } else {
             self.orders.push(item);
         }
@@ -271,6 +335,7 @@ impl World {
         member.held_tie = input.held(TIE);
         member.held_throw = input.held(THROW);
         member.held_chute = input.held(CHUTE);
+        member.held_detonate = input.held(DETONATE);
         let Some(row) = member.shop else {
             return;
         };
@@ -317,6 +382,13 @@ impl World {
         Some(rows.collect())
     }
 
+    /// Which of [`World::shop_rows`] are on seat `seat`'s screen: all of a
+    /// short list, and of a long one the [`SHOP_ROWS`] about the chosen row.
+    pub fn shop_window(&self, seat: usize) -> Option<Range<usize>> {
+        let chosen = self.crew.get(seat)?.shop?;
+        Some(window(chosen as usize, Item::ALL.len(), SHOP_ROWS))
+    }
+
     /// The line under the list for seat `seat`: why the chosen row cannot be
     /// bought, or how much is on its way.
     pub fn shop_status(&self, seat: usize) -> Option<String> {
@@ -324,6 +396,9 @@ impl World {
         let item = Item::ALL[chosen as usize % Item::ALL.len()];
         if let Some(why) = self.refusal(item) {
             return Some(why.to_string());
+        }
+        if item == Item::Detonator {
+            return Some("THE CREW'S AT ONCE, AND FOR THE RUN.".to_string());
         }
         match self.on_its_way() {
             0 => Some("THE HELICOPTER BRINGS IT TO THE YELLOW SQUARE.".to_string()),
@@ -347,19 +422,28 @@ impl World {
         let right = PANEL.x + PANEL.w - 16.0 - purse.len() as f32 * cell;
         d.text_scaled(vec2(right, PANEL.y + 12.0), purse, TEXT_SCALE, HUD_INK)
             .tag("hud", 5);
-        for (row, line) in rows.into_iter().enumerate() {
+        // The rows on the screen, the window about the chosen one, and a mark
+        // over or under them with how many more the list has that way.
+        let shown = window(chosen, rows.len(), SHOP_ROWS);
+        let (above, below) = (shown.start, rows.len() - shown.end);
+        for (place, row) in shown.enumerate() {
             let sold = self.refusal(Item::ALL[row]).is_none();
             let ink = if sold { HUD_INK } else { RETICLE_OFF };
-            let at = vec2(left, ROWS_Y + row as f32 * ROW_STEP);
-            d.text_scaled(at, line, TEXT_SCALE, ink).tag("hud", 6);
+            let at = vec2(left, ROWS_Y + place as f32 * ROW_STEP);
+            d.text_scaled(at, rows[row].as_str(), TEXT_SCALE, ink).tag("hud", 6);
         }
-        let under = ROWS_Y + Item::ALL.len() as f32 * ROW_STEP + 6.0;
-        d.text(vec2(left, under), Item::ALL[chosen].about(), HUD_INK)
+        let names = left + 2.0 * cell;
+        if above > 0 {
+            more(d, vec2(names, ROWS_Y - 12.0), above, true);
+        }
+        if below > 0 {
+            more(d, vec2(names, ROWS_END + 4.0), below, false);
+        }
+        d.text(vec2(left, UNDER_Y), Item::ALL[chosen].about(), HUD_INK)
             .tag("hud", 7);
         if let Some(status) = self.shop_status(seat) {
-            d.text(vec2(left, under + 16.0), status, PAINT).tag("hud", 7);
+            d.text(vec2(left, UNDER_Y + 14.0), status, PAINT).tag("hud", 7);
         }
-        debug_assert!(PANEL.x + PANEL.w <= CANVAS_SIZE.0 as f32);
     }
 
     /// The computer: a blue square painted on the deck, a dark post, a steel

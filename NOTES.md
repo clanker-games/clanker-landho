@@ -11,7 +11,13 @@ v0.3, dated today, and commits nothing. -->
 
 ## Gameplay
 
+- The detonator, $600 at the shop, once for the whole crew and the rest of the run: with it a grenade you throw has no fuse. It lies where it lands with one, two or three lights on it, its channel, and each press of F (Y on a pad) sets off your next channel in order: 1, then 2, then 3, and 1 first again each round. Three grenades thrown are on channels 1, 2 and 3; press Z (A on a pad) beside one to move it up a channel, and past 3 to none, where you can pick it up again. Your clicks set off only your own grenades, and they work even while you are flat on the deck.
+- Ramps, $350 at the shop: walk over one to carry it, press Z in the plane's path to set it down rising the way you face, and press it again beside it to lift it. A plane that rolls up one hops, lands slower and pays a little less for the jolt. Two in a row stop a biplane or a trainer on their own; bigger planes lose some speed to each. Set one backwards or sideways and the plane just knocks it flying.
+
 ## Interface
+
+- The shop's list is taller again, with twelve things to buy.
+- The shop's list scrolls: it shows ten things at a time and moves with the row you choose, and a small arrow with a count, "2 MORE", shows when there is more above or below.
 
 ## Fixes
 

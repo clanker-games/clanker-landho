@@ -1,11 +1,13 @@
 //! The shop and what it sells: the deck waits at the button before each
 //! round, the computer by the button opens a list while it waits, the list's
-//! rows are chosen and bought with the run's money, the supply helicopter
+//! rows are chosen and bought with the run's money, a list longer than the
+//! screen scrolls with the chosen row, the supply helicopter
 //! sets a crate of what was bought down on the yellow square, an anchor tied
 //! across to the plane is dragged and stops it, and a grenade is taken,
 //! thrown and goes off.
 
 use engine::prelude::*;
+use landho::shop::{SHOP_ROWS, window};
 use landho::{
     BAR, BUTTON_AT, COMPUTER, COMPUTER_AT, CRATE, DECK_WIDTH, Event, FIRE, GOODS, Haul, Item,
     LIVES, PAD_AT, PLANE, PLAYER, Phase, Plunger, SEATS, SUPPLY, THROW, TIE, Tuning, World,
@@ -134,7 +136,9 @@ fn a_opens_the_shop_at_the_computer_and_b_closes_it() {
             "  DECK FAN        $600",
             "  RING ROW        $500",
             "  BOXES X5        $150",
-            "  NET             $400"
+            "  NET             $400",
+            "  DETONATOR       $600",
+            "  RAMP            $350"
         ]
     );
     assert_eq!(
@@ -146,7 +150,7 @@ fn a_opens_the_shop_at_the_computer_and_b_closes_it() {
     world.draw(&mut list);
     assert_eq!(list.tagged("reticle").count(), 0);
     let panel = list.tagged("hud").filter(|command| command.tag.is_some_and(|tag| tag.id == 6));
-    assert_eq!(panel.count(), Item::ALL.len());
+    assert_eq!(panel.count(), Item::ALL.len().min(SHOP_ROWS));
     // b closes it, and drops no plunger and fires nothing.
     let events = tap(&mut world, &[B]);
     assert!(world.crew[0].shop.is_none() && events.is_empty(), "{events:?}");
@@ -158,15 +162,110 @@ fn up_and_down_choose_a_row_and_the_player_stands_still_at_the_list() {
     at_the_computer(&mut world);
     tap(&mut world, &[A, DOWN]);
     assert_eq!(world.crew[0].shop, Some(1));
-    tap(&mut world, &[DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN]);
+    tap(&mut world, &[DOWN; 11]);
     assert_eq!(world.crew[0].shop, Some(0), "down from the last row is the first");
     tap(&mut world, &[UP]);
-    assert_eq!(world.crew[0].shop, Some(9), "up from the first is the last");
+    assert_eq!(world.crew[0].shop, Some(11), "up from the first is the last");
     // An arrow held moves one row, and walks nowhere.
     let from = world.player(0).pos;
     fly(&mut world, 40, |_| UP);
-    assert_eq!(world.crew[0].shop, Some(8));
+    assert_eq!(world.crew[0].shop, Some(10));
     assert!((world.player(0).pos - from).length() < 0.5, "{:?}", world.player(0).pos);
+}
+
+/// The text of seat 0's picture tagged `hud` with `id`, each with where it is.
+fn hud_text(world: &World, id: u32) -> Vec<(Vec2, String)> {
+    let mut list = DrawList::new();
+    world.draw(&mut list);
+    let texts = list.tagged("hud").filter_map(|command| match &command.op {
+        Op::Text { pos, text, .. } if command.tag.is_some_and(|tag| tag.id == id) => {
+            Some((*pos, text.clone()))
+        }
+        _ => None,
+    });
+    texts.collect()
+}
+
+#[test]
+fn a_list_of_any_length_shows_a_window_that_holds_the_chosen_row() {
+    for rows in 1..=40 {
+        for shown in 1..=14 {
+            let mut before = window(0, rows, shown);
+            assert_eq!(before.start, 0, "{rows} rows, {shown} shown");
+            for chosen in 0..rows {
+                let now = window(chosen, rows, shown);
+                let what = format!("row {chosen} of {rows}, {shown} shown: {now:?}");
+                assert_eq!(now.len(), shown.min(rows), "{what}");
+                assert!(now.end <= rows && now.contains(&chosen), "{what}");
+                // A row down moves the window a row at most, and never back.
+                assert!(now.start == before.start || now.start == before.start + 1, "{what}");
+                before = now;
+            }
+            assert_eq!(before.end, rows, "the last row's window ends the list");
+        }
+    }
+    // A list that fits is all on the screen, and one of none shows none.
+    assert_eq!(window(3, 6, 10), 0..6);
+    assert_eq!(window(0, 0, 10), 0..0);
+}
+
+#[test]
+fn the_list_scrolls_with_the_chosen_row_and_marks_where_it_goes_on() {
+    let mut world = rich(1000);
+    at_the_computer(&mut world);
+    tap(&mut world, &[A]);
+    let count = Item::ALL.len();
+    assert!(count > SHOP_ROWS, "the shop sells more than the screen holds");
+    let mut tops = Vec::new();
+    for chosen in 0..count {
+        assert_eq!(world.crew[0].shop, Some(chosen as u32));
+        let rows = world.shop_rows(0).expect("the list is open");
+        assert_eq!(rows.len(), count, "every row is told, on the screen or not");
+        let shown = world.shop_window(0).expect("the list is open");
+        assert_eq!(shown, window(chosen, count, SHOP_ROWS));
+        // What is drawn is the window's rows, in order, the chosen one among
+        // them, one under another above the hint bar.
+        let drawn = hud_text(&world, 6);
+        let lines: Vec<&str> = drawn.iter().map(|(_, line)| line.as_str()).collect();
+        assert_eq!(lines, &rows[shown.clone()], "row {chosen}");
+        let marked: Vec<&&str> = lines.iter().filter(|line| line.starts_with('>')).collect();
+        assert_eq!(marked, [&rows[chosen].as_str()], "row {chosen}");
+        for pair in drawn.windows(2) {
+            assert_eq!(pair[1].0.y - pair[0].0.y, 21.0, "row {chosen}");
+        }
+        let (first, last) = (drawn[0].0.y, drawn[drawn.len() - 1].0.y);
+        assert!(last + 16.0 < BAR.band.y, "row {chosen}: {last}");
+        // The marks: how many rows are above the window, and how many below.
+        let marks = hud_text(&world, 8);
+        let mut wanted = Vec::new();
+        if shown.start > 0 {
+            wanted.push(format!("{} MORE", shown.start));
+        }
+        if shown.end < count {
+            wanted.push(format!("{} MORE", count - shown.end));
+        }
+        let told: Vec<String> = marks.iter().map(|(_, line)| line.clone()).collect();
+        assert_eq!(told, wanted, "row {chosen}");
+        for (at, _) in &marks {
+            assert!(at.y + 8.0 <= first || at.y >= last + 16.0, "row {chosen}: {at:?}");
+        }
+        // The lines under the list stay where they are, above the hint bar.
+        let under = hud_text(&world, 7);
+        assert_eq!(under.len(), 2, "row {chosen}");
+        assert!(under.iter().all(|(at, _)| at.y >= last + 16.0 && at.y + 8.0 < BAR.band.y));
+        tops.push(shown.start);
+        tap(&mut world, &[DOWN]);
+    }
+    assert_eq!(tops, [0, 0, 0, 0, 0, 0, 1, 2, 2, 2, 2, 2]);
+    // Down from the last row is the first, and the list is at its top again;
+    // up from the first is the last, and it is at its end.
+    assert_eq!(world.shop_window(0), Some(0..SHOP_ROWS));
+    tap(&mut world, &[UP]);
+    assert_eq!(world.shop_window(0), Some(count - SHOP_ROWS..count));
+    // Shut, there is no window and nothing of the list is drawn.
+    tap(&mut world, &[B]);
+    assert!(world.shop_window(0).is_none());
+    assert!(hud_text(&world, 6).is_empty() && hud_text(&world, 8).is_empty());
 }
 
 #[test]

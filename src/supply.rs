@@ -19,6 +19,7 @@ use engine::prelude::*;
 use physics::prelude::*;
 use serde::{Deserialize, Serialize};
 
+use crate::ragdoll::HELMETS;
 use crate::rescue::{ARRIVED, HOOK_RADIUS, SETTLED, SETTLED_SPEED, SLACK, toward};
 use crate::{
     CRATE, Event, FALL_Z, GOOD_IDS, GOODS, Item, PAINT, PLANE_RED, SEATS, SLING, STEEL,
@@ -94,16 +95,25 @@ pub const ANCHOR_HULL: [Vec3; 24] = [
 
 /// A thing the crew bought, on the deck: its body's id, what it is, and for
 /// a grenade that was thrown the frames its fuse has yet to burn, 0 for one
-/// that lies unlit.
+/// that lies unlit. For a set ramp, the frames until the plane's next touch
+/// of it is a new pass over it ([`crate::ramp`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Good {
     pub id: u32,
     pub item: Item,
     pub fuse: u32,
     /// For a pole, whether it stands planted in the deck, a fixed post,
-    /// rather than lying to be carried ([`crate::pole`]).
+    /// rather than lying to be carried ([`crate::pole`]); for a ramp, whether
+    /// it is set on the deck ([`crate::ramp`]).
     #[serde(default)]
     pub planted: bool,
+    /// The detonator's channel it waits on, 1 to 3, and the seat whose
+    /// click sets it off; 0 and seat 0 for what waits on none
+    /// ([`crate::detonator`]).
+    #[serde(default)]
+    pub channel: u32,
+    #[serde(default)]
+    pub seat: u32,
 }
 
 /// Where a delivery is.
@@ -155,7 +165,9 @@ impl Item {
             | Item::Fan
             | Item::RingRow
             | Item::Boxes
-            | Item::Net => None,
+            | Item::Net
+            | Item::Detonator
+            | Item::Ramp => None,
         }
     }
 }
@@ -245,6 +257,9 @@ impl World {
                 let body = crate::fan::fan_body(pos, tuning.fan_mass * self.player_mass());
                 self.physics.add(id, body)
             }
+            None if item == Item::Ramp => {
+                self.physics.add(id, crate::ramp::ramp_lying(pos, Turn3::NONE, vel))
+            }
             None => self.physics.add(id, crate::grenade::grenade_body(pos, vel)),
         }
         self.goods.push(Good {
@@ -252,6 +267,8 @@ impl World {
             item,
             fuse,
             planted: false,
+            channel: 0,
+            seat: 0,
         });
         Some(id)
     }
@@ -276,6 +293,7 @@ impl World {
             member.poles = 0;
             member.nets = 0;
             member.net_end = None;
+            member.ramps = 0;
         }
         self.nets.clear();
         self.chutes.clear();
@@ -598,6 +616,7 @@ impl World {
                         .tag("box", good.id);
                 }
                 None if good.item == Item::Fan => self.draw_fan_good(d, good.id),
+                None if good.item == Item::Ramp => self.draw_ramp(d, good.id),
                 None if good.item == Item::Net => {
                     d.block(body.pos, crate::net::ROLL, crate::ROPE)
                         .orient(body.turn)
@@ -617,6 +636,16 @@ impl World {
                         d.block(body.pos + vec3(0.0, 0.0, 6.5), vec3(3.0, 3.0, 3.0), PLANE_RED)
                             .no_shadow()
                             .tag("grenade", good.id);
+                    }
+                    // One on a channel of the detonator: as many lights as
+                    // its channel, one over the other, in the helmet's color
+                    // of the player whose click sets it off.
+                    let helmet = HELMETS[good.seat as usize % HELMETS.len()];
+                    for light in 0..good.channel {
+                        let up = 6.5 + 3.5 * light as f32;
+                        d.block(body.pos + vec3(0.0, 0.0, up), vec3(2.5, 2.5, 2.5), helmet)
+                            .no_shadow()
+                            .tag("channel", good.id);
                     }
                 }
             }
@@ -649,6 +678,16 @@ impl World {
             let twice = self.goods[..index].iter().any(|other| other.id == good.id);
             if twice || !GOOD_IDS.contains(&good.id) || self.physics.body(good.id).is_none() {
                 return Err(format!("{good:?} is listed twice, or has no body of its own"));
+            }
+            // Only an unlit grenade waits on a channel, of a player on the
+            // deck, and what waits on none is no one's.
+            let waits = good.item == Item::Grenade
+                && good.fuse == 0
+                && good.channel <= crate::detonator::CHANNELS
+                && self.crew.get(good.seat as usize).is_some_and(|member| member.here);
+            if (good.channel > 0 && !(waits && self.detonator)) || (good.channel == 0 && good.seat != 0)
+            {
+                return Err(format!("{good:?} waits on a channel it may not"));
             }
         }
         let bodies = GOOD_IDS.filter(|id| self.physics.body(*id).is_some()).count();

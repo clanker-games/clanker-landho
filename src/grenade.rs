@@ -72,8 +72,14 @@ impl World {
         let from = player.pos + vec3(forward.x * clear, forward.y * clear, EYE);
         let speed = self.tuning.grenade_speed;
         let vel = player.vel + self.facing(seat) * speed + vec3(0.0, 0.0, speed * LOB);
-        let fuse = self.tuning.grenade_fuse.max(1);
-        if self.add_good(Item::Grenade, from, vel, fuse).is_some() {
+        // With the detonator it has no fuse, and waits on a channel of its
+        // thrower's for their click.
+        let fuse = if self.detonator { 0 } else { self.tuning.grenade_fuse.max(1) };
+        let channel = self.free_channel(seat);
+        if let Some(id) = self.add_good(Item::Grenade, from, vel, fuse) {
+            if self.detonator {
+                self.set_on(id, seat, channel);
+            }
             self.crew[seat].grenades -= 1;
             self.done.threw = true;
             events.push(Event::Threw { seat: seat as u32 });
@@ -91,8 +97,9 @@ impl World {
         let reach = self.tuning.pickup_reach;
         let taken: Vec<u32> = (self.goods.iter())
             .filter(|good| match good.item {
-                Item::Grenade | Item::Parachute => good.fuse == 0,
-                Item::Pole => !good.planted,
+                // A grenade that waits on a channel lies where it was set.
+                Item::Grenade | Item::Parachute => good.fuse == 0 && good.channel == 0,
+                Item::Pole | Item::Ramp => !good.planted,
                 Item::Net => true,
                 _ => false,
             })
@@ -107,6 +114,8 @@ impl World {
                         }
                         _ => body.pos,
                     };
+                    // A ramp is taken anywhere on it.
+                    let reach = if good.item == Item::Ramp { reach + 12.0 } else { reach };
                     let level = (middle - at).ground().length();
                     level <= reach && (middle.z - at.z).abs() <= PLAYER_HEIGHT
                 })
@@ -124,6 +133,7 @@ impl World {
                 Some(Item::Parachute) => self.crew[seat].chutes += 1,
                 Some(Item::Pole) => self.crew[seat].poles += 1,
                 Some(Item::Net) => self.crew[seat].nets += 1,
+                Some(Item::Ramp) => self.crew[seat].ramps += 1,
                 _ => self.crew[seat].grenades += 1,
             }
             events.push(Event::PickedUp { seat: seat as u32 });

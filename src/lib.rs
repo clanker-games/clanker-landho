@@ -51,6 +51,7 @@
 
 pub mod button;
 pub mod chute;
+pub mod detonator;
 pub mod fan;
 pub mod grenade;
 pub mod hangar;
@@ -58,6 +59,7 @@ pub mod net;
 pub mod models;
 pub mod pole;
 pub mod ragdoll;
+pub mod ramp;
 pub mod rescue;
 pub mod ship;
 pub mod shop;
@@ -423,6 +425,8 @@ pub const THROW: Act = Act::of(<World as Game>::ACTIONS, "throw");
 /// Throws a parachute from the player's pocket, to stick to what it meets
 /// ([`chute`]).
 pub const CHUTE: Act = Act::of(<World as Game>::ACTIONS, "chute");
+/// Clicks the detonator: the player's next channel goes off ([`detonator`]).
+pub const DETONATE: Act = Act::of(<World as Game>::ACTIONS, "detonate");
 
 /// The numbers a person tunes while watching. `tuning.toml` is the only place
 /// the values live. The frictions and the plane's mass are read as a body is
@@ -565,6 +569,12 @@ pub struct Tuning {
     pub fan_push: f32,
     pub fan_brake: f32,
     pub fan_turn_reach: f32,
+    pub detonator_price: u32,
+    pub channel_reach: f32,
+    pub ramp_price: u32,
+    pub ramp_slow: f32,
+    pub ramp_hit: f32,
+    pub ramp_reach: f32,
     pub biplane: PlaneTuning,
     pub trainer: PlaneTuning,
     pub fighter: PlaneTuning,
@@ -815,6 +825,10 @@ pub struct Done {
     pub net_hung: bool,
     #[serde(default)]
     pub netted: bool,
+    #[serde(default)]
+    pub detonated: bool,
+    #[serde(default)]
+    pub ramped: bool,
 }
 
 /// A fact the game emits during a step, with the seat of the player it is
@@ -920,6 +934,21 @@ pub enum Event {
     NetHung { seat: u32 },
     /// The plane ran into a net hung between poles `from` and `to`.
     Netted { from: u32, to: u32 },
+    /// A player set a grenade to wait on channel `channel` of their
+    /// detonator, or with 0 took it off its channel.
+    Channel { seat: u32, channel: u32 },
+    /// A player clicked their detonator, and what waited on channel
+    /// `channel` of theirs went off.
+    Detonated { seat: u32, channel: u32 },
+    /// A player set a ramp down on the deck.
+    RampSet { seat: u32 },
+    /// A player lifted a set ramp again, and carries it.
+    RampLifted { seat: u32 },
+    /// The plane rolled up a set ramp, and was jolted.
+    Ramped,
+    /// The plane met a set ramp from its side or its high end and knocked it
+    /// loose.
+    RampKnocked,
     /// The plane is still on the deck, and paid.
     Caught { damage: f32, paid: u32 },
     /// The plane left the deck.
@@ -949,8 +978,14 @@ pub struct Member {
     pub held_b: bool,
     pub held_throw: bool,
     pub held_chute: bool,
+    #[serde(default)]
+    pub held_detonate: bool,
     pub held_up: bool,
     pub held_down: bool,
+    /// The channel of their detonator they last called this round, 0 for
+    /// none yet ([`detonator`]).
+    #[serde(default)]
+    pub called: u32,
     /// The row of the shop they have chosen, while they have it open
     /// ([`shop`]).
     pub shop: Option<u32>,
@@ -966,6 +1001,9 @@ pub struct Member {
     pub nets: u32,
     #[serde(default)]
     pub net_end: Option<u32>,
+    /// The ramps they carry ([`ramp`]).
+    #[serde(default)]
+    pub ramps: u32,
     /// The plunger gun's plunger.
     pub plunger: Plunger,
     /// Whether the rope is tied, the step it was tied at, and its length: the
@@ -1013,6 +1051,8 @@ impl Member {
             held_b: false,
             held_throw: false,
             held_chute: false,
+            held_detonate: false,
+            called: 0,
             held_up: false,
             held_down: false,
             shop: None,
@@ -1021,6 +1061,7 @@ impl Member {
             poles: 0,
             nets: 0,
             net_end: None,
+            ramps: 0,
             plunger: Plunger::Held,
             tied: false,
             tied_at: 0,
@@ -1072,6 +1113,10 @@ pub struct World {
     /// The rows of rings the crew has put in the deck, bought at the shop:
     /// the first this many of [`Ship::ring_rows`], on either ship.
     pub rows: u32,
+    /// Whether the crew has the detonator, bought at the shop, for the run
+    /// ([`detonator`]).
+    #[serde(default)]
+    pub detonator: bool,
     /// The round, from 1, what the run has been paid, and the planes it lost.
     pub round: u32,
     pub money: u32,
@@ -1392,6 +1437,12 @@ impl World {
     /// is, and the rest by [`World::name_of`].
     pub fn name(&self, id: u32) -> &'static str {
         match self.goods.iter().find(|good| good.id == id) {
+            // A grenade that waits on a channel says which.
+            Some(good) if good.channel > 0 => match good.channel {
+                1 => "GRENADE CH1",
+                2 => "GRENADE CH2",
+                _ => "GRENADE CH3",
+            },
             Some(good) => good.item.short(),
             None => World::name_of(id),
         }
@@ -2243,6 +2294,7 @@ impl World {
         self.physics.unjoin(line_id(seat));
         self.physics.remove(player_id(seat));
         self.remove_heli(seat);
+        self.disarm(seat);
         self.crew[seat] = Member::empty();
         events.push(Event::Left { seat: seat as u32 });
     }
@@ -2544,6 +2596,7 @@ impl World {
     /// strain, then whether it is lost, still, or out of time.
     fn catch(&mut self, events: &mut Vec<Event>) {
         self.snag_wires(events);
+        self.ride_ramps(events);
         let tuning = &self.tuning;
         let Some(plane) = self.physics.body(PLANE) else {
             return;
@@ -2657,6 +2710,7 @@ impl World {
             self.money = self.tuning.start_money;
             self.cable = self.tuning.start_cable;
             self.set_rows(self.tuning.start_rows);
+            self.detonator = false;
             self.lost = 0;
             self.clear_supplies(events);
         } else {
@@ -2676,6 +2730,12 @@ impl World {
     fn enter(&mut self, phase: Phase) {
         self.phase = phase;
         self.phase_frames = 0;
+        // Each round's first click of a detonator calls its channel 1.
+        if phase == Phase::Prep {
+            for member in &mut self.crew {
+                member.called = 0;
+            }
+        }
     }
 
     /// The round, after the physics has stepped.
@@ -2853,13 +2913,19 @@ impl World {
             hints.push(Hint::key(buttons::A, "tie the rope"));
         } else if self.fan_near(seat).is_some() {
             hints.push(Hint::key(buttons::A, "turn the fan"));
+        } else if self.channel_near(seat).is_some() {
+            hints.push(Hint::key(buttons::A, "set its channel"));
         } else if member.nets > 0 && self.pole_near(seat).is_some_and(|pole| member.net_end != Some(pole)) {
             let what = if member.net_end.is_some() { "hang the net" } else { "tie the net here" };
             hints.push(Hint::key(buttons::A, what));
         } else if self.pole_near(seat).is_some() {
             hints.push(Hint::key(buttons::A, "pull up the pole"));
+        } else if self.ramp_near(seat).is_some() {
+            hints.push(Hint::key(buttons::A, "lift the ramp"));
         } else if self.plant_spot(seat).is_some() {
             hints.push(Hint::key(buttons::A, "plant the pole"));
+        } else if self.ramp_spot(seat).is_some() {
+            hints.push(Hint::key(buttons::A, "set the ramp down"));
         } else if self.phase == Phase::Waiting && !self.hangar() {
             hints.push(Hint::note("button by the island starts"));
         } else if self.hook_near(seat) {
@@ -2886,6 +2952,10 @@ impl World {
             if member.chutes > 0 {
                 hints.push(Hint::key("{chute}", "chute"));
             }
+        }
+        // The detonator clicks in a limp player's hand too.
+        if self.next_channel(seat).is_some() {
+            hints.push(Hint::key("{detonate}", "detonate"));
         }
         if hints.len() <= 1 && !self.hook_near(seat) {
             hints.insert(0, Hint::note("walk, look about"));
@@ -3134,6 +3204,9 @@ impl World {
                 ("CHUTES", member.chutes),
                 ("POLES", member.poles),
                 ("NETS", member.nets),
+                ("RAMPS", member.ramps),
+                // The channel their detonator's next click sets off.
+                ("DETONATE CH", self.next_channel(seat).unwrap_or(0)),
             ];
             let mut y = 34.0;
             for (name, count) in pockets {
@@ -3189,13 +3262,19 @@ impl World {
                     self.press(seat, events);
                 } else if self.crew[seat].tied || self.can_tie(seat) {
                     self.tie_or_cut(seat, events);
-                } else if !self.aim_fan(seat, events) && !self.hang_net(seat, events) {
-                    self.work_pole(seat, events);
+                } else if !self.aim_fan(seat, events)
+                    && !self.set_channel(seat, events)
+                    && !self.hang_net(seat, events)
+                    && !self.lift_ramp(seat, events)
+                    && !self.work_pole(seat, events)
+                {
+                    self.set_ramp(seat, events);
                 }
             }
             self.gun(seat, input, events);
             self.throw(seat, input, events);
             self.throw_chute(seat, input, events);
+            self.detonate(seat, input, events);
         }
         self.plunger_flies(seat, events);
     }
@@ -3258,6 +3337,9 @@ impl Game for World {
         Action::new("chute", "Throw a parachute")
             .key(Bind::C)
             .pad(Bind::PadLB),
+        Action::new("detonate", "Click the detonator")
+            .key(Bind::F)
+            .pad(Bind::PadNorth),
     ];
 
     /// A crew of up to six (decision 7), in a rollback match through the
@@ -3338,6 +3420,7 @@ impl Game for World {
             crumpled: false,
             ship: Ship::Carrier,
             rows: start_rows,
+            detonator: false,
             round: 1,
             money: 0,
             lost: 0,
@@ -3396,6 +3479,7 @@ impl Game for World {
             self.brake_wires(events);
         }
         self.snap_poles(events);
+        self.knock_ramps(events);
         self.blow_fans();
         self.drag_chutes(events);
 
@@ -3552,6 +3636,8 @@ impl Game for World {
         goals.reach("snagged", self.done.snagged);
         goals.reach("parted", self.done.parted);
         goals.reach("chute_opened", self.done.chute_opened);
+        goals.reach("detonated", self.done.detonated);
+        goals.reach("ramped", self.done.ramped);
     }
 
     /// The first seat's cell, the phase, whether its rope is tied, and
