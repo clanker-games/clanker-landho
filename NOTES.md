@@ -11,12 +11,19 @@ v0.3, dated today, and commits nothing. -->
 
 ## Gameplay
 
+## Interface
+
+## Fixes
+
+# v0.5 · 2026-12-21
+
+## Gameplay
+
 - Cable is no longer free: every line you tie across, arresting wires included, uses up a length of cable. A run starts with 3, the HUD shows what is left, and the shop sells a spool of 4 for $800. With none left the gun clicks empty and your plunger stays where it is.
 - Poles, $400 at the shop: walk over one to carry it, press Z (A on a pad) to plant it upright in front of you, and press it again beside it to pull it back up. A line clips onto a pole wherever you hit it and never pops off, so you can tie things up high and anywhere on the deck. Two poles can hold an arresting wire of their own, and a line strung between two poles higher than the hook is a barricade: the plane runs into it nose first and is held, for a little damage, no hook needed. A pole left in the plane's way snaps.
 - The deck's rings are now bought: a run starts with none, and each ring row, $500 at the shop, puts a pair across the deck, from the stern end forward, for the rest of the run, on the supercarrier too. Until then, the rope, anchors, poles and parachutes are what you have.
 - Boxes, five to a stack for $150, at most 30 on the ship: pile them up in the plane's way and watch it bounce through them, or shove them about.
 - Deck fans, $600 at the shop: they blow on everything in front of them, the plane, the crew and the gear, hardest up close. Set two at the bow blowing toward the stern and they slow a biplane to a stop on their own. Press Z beside one to turn it the way you face.
-
 - The supercarrier: once a run has flown the carrier's seven planes, the crew moves to a far bigger ship, half again as long and much wider, with more rings along its sides, and the gear you bought comes along. It brings two new planes: a twin-jet airliner in round 8 and a four-engined jumbo jet in round 9 and after. A run that ends starts again on the carrier.
 - Not every plane has a landing hook now: the spitfire, the airliner and the jumbo have none, so they roll straight over arresting wires, and a line on their tail holds only by suction. Stop them with parachutes, or with nets.
 - Nets, $400 at the shop: carry one, press Z beside a planted pole to tie its end there, then Z beside a second pole to hang it between the two. Any plane that runs into it is caught by the nose and held back about as hard as three wires, never harder than the plane can take, and the net tears after one catch. One net stops the spitfire, two the airliner and three the jumbo. Pulling a pole up takes its net down with it.
@@ -24,8 +31,6 @@ v0.3, dated today, and commits nothing. -->
 ## Interface
 
 - The shop's list is taller, with ten things to buy.
-
-## Fixes
 
 # v0.4 · 2026-12-20
 
