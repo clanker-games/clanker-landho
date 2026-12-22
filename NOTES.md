@@ -11,6 +11,14 @@ v0.3, dated today, and commits nothing. -->
 
 ## Gameplay
 
+## Interface
+
+## Fixes
+
+# v0.6 · 2026-12-22
+
+## Gameplay
+
 - Five new planes on the carrier, which now flies twelve before the crew moves to the supercarrier: a pusher whose pilot lies on the wing (round 2), a monoplane with a bare frame for a tail (round 3), a triplane (round 5), a racer (round 7) and an old heavy bomber (round 11).
 - Every plane has a new look of its own: two fins on the biplane, a V for a tail on the turboprop, a second hump on the jumbo and more. The round 4 fighter in camouflage is now the interceptor, with square wingtips and new markings, and flies in round 8.
 - The detonator, $600 at the shop, once for the whole crew and the rest of the run: with it a grenade you throw has no fuse. It lies where it lands with one, two or three lights on it, its channel, and each press of F (Y on a pad) sets off your next channel in order: 1, then 2, then 3, and 1 first again each round. Three grenades thrown are on channels 1, 2 and 3; press Z (A on a pad) beside one to move it up a channel, and past 3 to none, where you can pick it up again. Your clicks set off only your own grenades, and they work even while you are flat on the deck.
@@ -29,11 +37,9 @@ v0.3, dated today, and commits nothing. -->
 
 ## Interface
 
-- The shop's list is taller again, with eighteen things to buy.
+- The shop has eighteen things to buy.
 - The screen shows what your line is made of once there is more than rope, and the foam left while you're at the cannon.
 - The shop's list scrolls: it shows ten things at a time and moves with the row you choose, and a small arrow with a count, "2 MORE", shows when there is more above or below.
-
-## Fixes
 
 # v0.5 · 2026-12-21
 
