@@ -71,7 +71,7 @@ fn the_sky_pales_to_the_horizon_and_the_far_sea_fades_into_it() {
     let frame = render(&world, Overlay::Off);
     // The sea's far edge is on row 161 at the start, with the sky above it.
     let (high, low) = (frame.pixel(4, 4), frame.pixel(4, 158));
-    assert_eq!(low, landho::HORIZON, "the sky at the horizon");
+    assert_eq!(low, landho::GRADE.of(landho::HORIZON), "the sky at the horizon, graded as all of the scene is");
     assert!(
         high.r < low.r - 40 && high.b > high.r,
         "the sky is bluer overhead: {high:?} over {low:?}"

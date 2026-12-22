@@ -74,6 +74,7 @@ use std::cell::Cell;
 use std::f32::consts::{PI, TAU};
 use std::ops::Range;
 
+use engine::Grade;
 use engine::prelude::*;
 use physics::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -127,6 +128,15 @@ pub const ROPE: Color = Color::hex(0x8f_6a_43);
 pub const DARK: Color = Color::hex(0x2f_34_3d);
 pub const HUD_INK: Color = Color::hex(0xfb_e6_9b);
 pub const HUD_SHADE: Color = Color::hex(0x2f_34_3d);
+/// What the picture is moved by once the scene is drawn, and before the HUD: a
+/// little more contrast and color, warm where it is light and blue in the shade.
+/// It is the look only, and a player may turn it off.
+pub const GRADE: Grade = Grade {
+    contrast: 1.1,
+    saturation: 1.12,
+    light: Color::rgba(255, 236, 200, 40),
+    dark: Color::rgba(30, 40, 110, 60),
+};
 pub const RETICLE_OFF: Color = Color::hex(0xae_b5_bf);
 
 /// The seats of a match: the most players a crew has (decision 7).
@@ -3909,6 +3919,7 @@ impl Game for World {
     fn draw_seat(&self, seat: u32, d: &mut DrawList) {
         let seat = (seat as usize).min(SEATS - 1);
         self.draw_scene(seat, d);
+        d.finish().graded(GRADE);
         self.draw_hud(seat, d);
     }
 
