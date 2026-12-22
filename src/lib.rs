@@ -3656,8 +3656,8 @@ impl Game for World {
     }
 
     /// A walk: a turn of the view, then one or two arrows held for a while,
-    /// sometimes with `a`, or a shot, a reel, a drop, a tie across or a
-    /// throw.
+    /// sometimes with `a`, or a shot, a reel, a drop, a tie across, a throw
+    /// of a grenade or a parachute, or a click of the detonator.
     fn next_move(&self, rng: &mut Rng) -> Option<Move> {
         let arrows = [
             "up",
@@ -3674,12 +3674,14 @@ impl Game for World {
         let turn = rng.range_i32(-60, 61);
         let tie = if rng.range_i32(0, 3) == 0 { "a " } else { "" };
         let tilt = rng.range_i32(-40, 120);
-        let gun = match rng.range_i32(0, 8) {
+        let gun = match rng.range_i32(0, 10) {
             0 => "fire ".to_string(),
             1 => format!("fire:{} ", rng.range_i32(30, 90)),
             2 => "b ".to_string(),
             3 => "tie ".to_string(),
             4 => "throw ".to_string(),
+            5 => "chute ".to_string(),
+            6 => "detonate ".to_string(),
             _ => String::new(),
         };
         let script = format!("~{turn},{tilt}:5 {tie}{gun}{held}:{frames}");

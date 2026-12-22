@@ -16,7 +16,7 @@
 use std::time::{Duration, Instant};
 
 use engine::prelude::*;
-use landho::{FIRE, SEATS, TIE, Tuning, World};
+use landho::{DETONATE, FIRE, SEATS, THROW, TIE, Tuning, World};
 use net::{DirectRelay, PacketHub, Rollback, RollbackLink};
 
 /// The window the shipped player plays a rollback match with.
@@ -42,8 +42,37 @@ fn held(seat: u32, frame: u64) -> Input {
     if frame % 150 == 75 { input.holding(TIE) } else { input }
 }
 
+/// What player `seat` holds with the shop's gear: as [`held`], and a grenade
+/// thrown, the detonator clicked and `a` pressed, which sets a ramp down or a
+/// grenade's channel, each now and then and each seat at frames of its own.
+fn held_with_gear(seat: u32, frame: u64) -> Input {
+    let input = held(seat, frame);
+    let at = frame + u64::from(seat) * 13;
+    let input = Input {
+        a: at % 45 == 20,
+        ..input
+    };
+    let input = if at % 40 == 5 { input.holding(THROW) } else { input };
+    if at % 70 == 60 { input.holding(DETONATE) } else { input }
+}
+
+/// A world whose crew has the detonator, and three grenades and a ramp each.
+fn geared() -> World {
+    let mut world = World::new(1, Tuning::at_once());
+    world.detonator = true;
+    for member in &mut world.crew {
+        member.grenades = 3;
+        member.ramps = 1;
+    }
+    world
+}
+
+/// What a client's player holds at a frame, by their seat.
+type Pilot = fn(u32, u64) -> Input;
+
 struct Client {
     seat: u32,
+    pilot: Pilot,
     link: RollbackLink<World, DirectRelay<net::MemoryPackets>>,
     settled: Vec<Vec<Input>>,
     stalls: u64,
@@ -55,7 +84,7 @@ struct Client {
 }
 
 impl Client {
-    fn new(hub: &PacketHub, players: u32, seat: u32) -> Client {
+    fn new(hub: &PacketHub, players: u32, seat: u32, start: &World, pilot: Pilot) -> Client {
         let relay = DirectRelay::new(SEATS as u32, seat, 7, hub.packets(seat));
         let mut rollback = Rollback::new(SEATS as u32, seat, 0, WINDOW);
         for away in players..SEATS as u32 {
@@ -63,7 +92,8 @@ impl Client {
         }
         Client {
             seat,
-            link: RollbackLink::new(rollback, relay, World::new(1, Tuning::at_once())),
+            pilot,
+            link: RollbackLink::new(rollback, relay, start.clone()),
             settled: Vec::new(),
             stalls: 0,
             again: 0,
@@ -86,7 +116,7 @@ impl Client {
         self.again += again;
         self.deepest = self.deepest.max(again);
         if self.link.frame() < end {
-            let local = held(self.seat, self.link.frame());
+            let local = (self.pilot)(self.seat, self.link.frame());
             let stepped = self.link.step(local, &mut events, &mut self.settled);
             if !stepped && !self.link.rollback().ready() {
                 self.stalls += 1;
@@ -111,11 +141,31 @@ fn sim(settled: &[Vec<Input>]) -> World {
     runner.state().clone()
 }
 
-/// `players` clients that play `end` frames over a link whose packets take
-/// `latency` ticks and of which `loss` in a thousand are lost.
+/// `players` clients that play `end` frames from a new world over a link whose
+/// packets take `latency` ticks and of which `loss` in a thousand are lost.
+/// Each ends on the world `sim` gives.
 fn played(players: u32, end: u64, latency: (u64, u64), loss: u32) -> Vec<Client> {
+    let start = World::new(1, Tuning::at_once());
+    let clients = settled(&start, held, players, end, latency, loss);
+    assert!(
+        *clients[0].link.state() == sim(&clients[0].settled),
+        "the match did not end on the world sim gives"
+    );
+    clients
+}
+
+/// The same from the world `start`, each player holding what `pilot` says.
+/// Each ends on `start` stepped straight through by the settled inputs.
+fn settled(
+    start: &World,
+    pilot: Pilot,
+    players: u32,
+    end: u64,
+    latency: (u64, u64),
+    loss: u32,
+) -> Vec<Client> {
     let hub = PacketHub::new(SEATS as u32, 11, latency, loss);
-    let mut clients: Vec<Client> = (0..players).map(|seat| Client::new(&hub, players, seat)).collect();
+    let mut clients: Vec<Client> = (0..players).map(|seat| Client::new(&hub, players, seat, start, pilot)).collect();
     for _ in 0..end * 4 {
         if clients.iter().all(|client| client.done(end)) {
             break;
@@ -128,13 +178,16 @@ fn played(players: u32, end: u64, latency: (u64, u64), loss: u32) -> Vec<Client>
     assert!(clients.iter().all(|client| client.done(end)), "the match did not end");
     let first = &clients[0].settled;
     assert!(clients.iter().all(|client| client.settled == *first));
-    let state = sim(first);
+    let mut state = start.clone();
+    for inputs in first {
+        state.step_players(inputs, &mut Vec::new());
+    }
     for client in &clients {
         assert_eq!(client.link.rollback().desync(), None);
         assert_eq!(client.link.rollback().settled(), end);
         assert!(
             *client.link.state() == state,
-            "player {} did not end on the world sim gives",
+            "player {} did not end on the world a straight run gives",
             client.seat + 1
         );
     }
@@ -153,6 +206,22 @@ fn two_players_who_guess_wrong_every_frame_end_on_the_world_sim_gives() {
     }
     let world = clients[0].link.state();
     assert!(world.done.shot, "no one shot: {:?}", world.done);
+}
+
+#[test]
+fn a_crew_with_the_detonator_and_ramps_ends_on_one_world() {
+    // Grenades thrown, channels set and called and ramps set down, all of
+    // them guessed wrong and stepped again, on a deck a plane rolls down.
+    for players in [2, 6] {
+        let clients = settled(&geared(), held_with_gear, players, 480, (2, 6), 100);
+        for client in &clients {
+            assert!(client.again > 480, "{} stepped again", client.again);
+        }
+        let world = clients[0].link.state();
+        assert!(world.done.threw && world.done.detonated, "{players}: {:?}", world.done);
+        let set = world.crew[..players as usize].iter().filter(|member| member.ramps == 0);
+        assert!(set.count() > 0, "{players}: no one set a ramp down");
+    }
 }
 
 #[test]
