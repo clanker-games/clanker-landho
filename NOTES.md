@@ -13,9 +13,13 @@ v0.3, dated today, and commits nothing. -->
 
 ## Interface
 
-- The picture is sharp at any window size, with smooth edges, and takes less of the computer to draw. F4 goes between the graphics card and the old way of drawing.
-
 ## Fixes
+
+# v0.7 · 2026-12-22
+
+## Interface
+
+- The picture is sharp at any window size, with smooth edges, and takes less of the computer to draw. F4 goes between the graphics card and the old way of drawing.
 
 # v0.6 · 2026-12-22
 
