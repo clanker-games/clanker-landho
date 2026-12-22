@@ -227,6 +227,7 @@ fn try_with(plane: &str, wires: &[f32], chutes: usize) -> (Option<Event>, f32, u
                     open: false,
                     behind: vec3(-1.0, 0.0, 0.0),
                     pull: 0.0,
+                    ..Chute::default()
                 });
             }
         }

@@ -48,9 +48,9 @@ impl World {
     }
 
     /// Whether body `id` is a post a line holds fast on and a wire may run
-    /// between: a ring in the deck or a planted pole.
+    /// between: a ring in the deck, a planted pole or the winch.
     pub fn is_post(&self, id: u32) -> bool {
-        crate::is_ring(id) || self.is_pole(id)
+        crate::is_ring(id) || self.is_pole(id) || self.is_winch(id) || self.is_mast(id)
     }
 
     /// The planted poles, each its body's id and its foot on the deck.

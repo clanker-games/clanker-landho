@@ -59,9 +59,11 @@ fn tuned(run: &[&str]) -> Tuning {
         ..Tuning::default()
     };
     (tuning.biplane.mass, tuning.biplane.speed, tuning.biplane.value) = (10.0, 200.0, 1000);
-    (tuning.spitfire.mass, tuning.spitfire.speed, tuning.spitfire.value) = (10.0, 330.0, 2500);
+    (tuning.interceptor.mass, tuning.interceptor.speed, tuning.interceptor.value) = (10.0, 330.0, 2500);
     (tuning.turboprop.mass, tuning.turboprop.speed, tuning.turboprop.value) = (40.0, 250.0, 3000);
     (tuning.cargo.mass, tuning.cargo.speed, tuning.cargo.value) = (70.0, 240.0, 4000);
+    // Neither the fire nor the bent hook is what these hold.
+    (tuning.turboprop.burns, tuning.cargo.hook_slip) = (0.0, 0.0);
     (tuning.bomber.mass, tuning.bomber.speed, tuning.bomber.value) = (110.0, 220.0, 6000);
     tuning
 }
@@ -170,6 +172,7 @@ fn try_with(tuning: Tuning, at: &[f32], chutes: usize) -> Try {
                     open: false,
                     behind: vec3(-1.0, 0.0, 0.0),
                     pull: 0.0,
+                    ..Chute::default()
                 });
             }
         }
@@ -351,12 +354,14 @@ fn what_wires_hold() {
         &[100.0, 225.0, 350.0, 475.0],
         &[6.0, 100.0, 225.0, 350.0, 475.0],
     ];
-    let planes = std::env::var("PLANES").unwrap_or_else(|_| "biplane trainer fighter spitfire turboprop cargo bomber".into());
+    let planes = std::env::var("PLANES").unwrap_or_else(|_| "biplane trainer fighter interceptor turboprop cargo bomber".into());
     for plane in planes.split_whitespace() {
         for at in layouts {
             let tuning = Tuning {
                 start: "deck".to_string(),
                 run: vec![plane.to_string()],
+                start_rows: 99,
+                start_cable: 8,
                 ..Tuning::default()
             };
             let result = try_wires(tuning, at);
@@ -405,14 +410,14 @@ fn wires_and_parachutes_add_up_against_the_bomber() {
 }
 
 #[test]
-fn the_spitfire_has_no_hook_for_a_wire_and_one_parachute_holds_it() {
+fn the_interceptor_has_no_hook_for_a_wire_and_one_parachute_holds_it() {
     // Untouched it runs off the bow; it has no hook, so it rolls over every
     // wire, and one chute on its tail stops it.
-    let bare = try_wires(tuned(&["spitfire"]), &[]);
+    let bare = try_wires(tuned(&["interceptor"]), &[]);
     assert_eq!(bare.end, Some(Event::Lost), "{bare:?}");
-    let wires = try_wires(tuned(&["spitfire"]), &[100.0, 225.0, 350.0]);
+    let wires = try_wires(tuned(&["interceptor"]), &[100.0, 225.0, 350.0]);
     assert!(wires.snagged == 0 && wires.end == Some(Event::Lost), "{wires:?}");
-    let chute = try_with(tuned(&["spitfire"]), &[], 1);
+    let chute = try_with(tuned(&["interceptor"]), &[], 1);
     assert!(
         matches!(chute.end, Some(Event::Caught { damage, .. }) if damage < 0.02),
         "{chute:?}"

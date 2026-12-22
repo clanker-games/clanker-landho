@@ -81,7 +81,7 @@ pub fn of(event: &Event, seat: u32) -> Option<&'static str> {
         Event::PoleSnapped | Event::RampKnocked => Some("knocked"),
         // The ship's bell for a crew come aboard the supercarrier; a new run
         // back on the carrier has the horn of the last one's end.
-        Event::Moved { ship } => (ship == crate::Ship::Supercarrier).then_some("incoming"),
+        Event::Moved { ship } => (ship != crate::Ship::Carrier).then_some("incoming"),
         // A barricade thrums taut as a wire snagged does.
         Event::Barricaded { .. } | Event::Netted { .. } => Some("tie_across"),
         // No cable to tie across with: the gun clicks empty, to its player.
@@ -95,6 +95,22 @@ pub fn of(event: &Event, seat: u32) -> Option<&'static str> {
         Event::Detonated { seat: who, .. } => own(who).then_some("button"),
         // A plane's wheels on a ramp thump as a touchdown does.
         Event::Ramped => Some("touchdown"),
+        Event::Fitted { .. } => Some("set_down"),
+        Event::HarpoonShot { .. } => Some("shot"),
+        Event::Harpooned { .. } => Some("stick"),
+        Event::HarpoonMissed { .. } => Some("reel_back"),
+        Event::OnTheDrum => Some("tie_across"),
+        Event::Foaming { .. } => Some("chute_open"),
+        Event::Slipped { .. } => Some("tripped"),
+        // The bent hook skips off the wire; the fire goes out with a hiss.
+        Event::HookSlipped { .. } => Some("clip"),
+        Event::FireOut => Some("chute_open"),
+        Event::Switched { seat: who, .. } => own(who).then_some("clip"),
+        // A rope's strands part one by one; a line that snaps cracks.
+        Event::Frayed => Some("unstick"),
+        Event::Snapped { .. } => Some("yank"),
+        Event::Bailed { .. } => Some("chute_open"),
+        Event::Saved { .. } => Some("set_down"),
         Event::Fell { .. } => Some("splash"),
         Event::Winched { .. } => Some("clip"),
         Event::Rescued { .. } => Some("set_down"),
@@ -165,6 +181,14 @@ pub fn voices(world: &World, seat: usize, voices: &mut Voices) {
                 .level(level * running)
                 .pitch(ENGINE_IDLE_PITCH + (1.0 - ENGINE_IDLE_PITCH) * share)
                 .pan(pan);
+        }
+    }
+
+    // A plane on fire roars and crackles over its engine.
+    if let Some(plane) = world.plane().filter(|_| world.burning) {
+        let (level, pan) = heard(world, seat, plane.pos, ENGINE_REACH);
+        if level > QUIET {
+            voices.play("fire").level(level).pan(pan);
         }
     }
 

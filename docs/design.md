@@ -101,7 +101,7 @@ A crew fits a ship before a run by filling its few slots, and where a thing is p
 - The threshold of pull at which a player goes limp: for play to find.
 - Whether the plane's damage shows during the catch, and as a number or as wear.
 - Whether a player may join during a round or only between rounds.
-- Whether a line's material is chosen with the loadout or changed during a round.
+- Whether a line's material is chosen with the loadout or changed during a round: answered on 2026-12-21, switched at any time ("Ship upgrades, lines, pilots and the patrol boat, as built").
 
 ## The first question
 
@@ -504,3 +504,61 @@ Checked: `cargo test`, with `tests/detonator.rs` and `tests/ramp.rs` new, and `c
 **Found: a pulse is louder than the mix holds.** Six players at their starts, each with a grenade thrown ahead of them, mixed by `--mix`: one grenade alone peaks at 1.58 where 1 is full, and called in the same frame two peak at 1.99, three at 2.30 and six at 2.82. Past 1 the window's compressor turns the whole mix down, for 0.05 s of windows with one and 0.15 s with six, so a blast ducks the other sounds and does not crackle. Left as it is: how loud it should be is the owner's to hear.
 
 Not checked: `cargo ship check-wasm`, that the browser steps the same bytes, for want of clang on this machine; play in a window; a pad in the hand; and any sound by ear. Not yet played by the owner.
+
+## Ship upgrades, lines, pilots and the patrol boat, as built
+
+Built on 2026-12-21 on the owner's "start on Ship upgrades in limited slots: a mounted harpoon, winch post or foam cannon" and the list pasted with it: rope, chain and rubber band; more on the detonator's channels; more character for the planes; parachutes that save you; a second kind of ship. The owner answered two questions before it began: a line's material may be switched at any time, mid-round too, which closes that question in "What the owner left open"; and the second ship is the patrol boat. Every number below and every choice marked as the agent's is for the owner to change.
+
+**Upgrades and mounts**, `src/upgrade.rs`, `World::fittings`.
+
+- Three upgrades, each sold once and the crew's for the run: `Item::Harpoon`, $2500, `Item::Winch`, $2000, and `Item::Foam`, $1500. The carrier and the supercarrier have two mounts and the patrol boat one (`Ship::mounts`), so no ship holds all three. One bought goes to the first free mount at once; `a` beside a mount, while the deck waits, puts the next thing owned on it or leaves it empty.
+- **Where one stands matters**, as the pitch has it: one mount is by the stern and one by the bow. One player's harpoon by the stern holds every plane but the bomber; by the bow it loses the turboprop, the cargo plane and the bomber.
+- **The harpoon** is worked with `fire` beside it. Its spear holds what pulls it, hook or none, for `harpoon_hit`, 6%, and its line is a `Wire` with `mount` set, a brake of `harpoon_brake` over `harpoon_payout`. A miss reloads in 180 frames.
+- **The winch** is a post a line holds to. A line tied across from it to the plane becomes a `Wire` round its drum; `a` held beside it cranks, 1.6 times the brake, and winds in. Uncranked it loses the cargo plane and the bomber, cranked only the bomber. A crew that never lets go of the crank keeps the plane moving, so the turboprop burns to nothing on the drum.
+- **The foam** is a tank of 360 frames a round, laid as patches. Alone it stops only the biplane and the trainer: it is help, not a brake. A player faster than `slip_speed` in it falls.
+- **The first tries**: a mounted line hauled light planes over the side, so of its pull across the way the plane points the wheels take all but `WHEELS_GIVE`, 0.15; and foam at four times this brake stopped everything.
+
+**Rope, chain and rubber band**, `src/material.rs`, `World::strands`. The action `material`, R and a pad's X, the sixth of `ACTIONS`, switches a player's gun between what the crew owns; a line stays what it was shot as.
+
+- Rope wears past `rope_holds` when held fast at both ends, showing it, and snaps. Chain has no slack, never wears, and past `chain_holds` snaps and whips who stands by its ends. Band stretches to three times its length and pulls back.
+- As arresting wires, by the measure in `tests/materials.rs`: a chain stops a plane shorter than a rope, the biplane at 355 against 394; a band lets it farther, 442, and throws it back 23 to 87. The turboprop takes two of rope or chain, or one band at 50% damage; the cargo plane three ropes, or two of chain or band.
+- The throw back is milder than the agent first aimed for: a light plane's body takes no harder pull unhurt, so the biplane goes back 26. If it should be the joke it sounds like, raise `band_pull` and `band_brake`.
+
+**The channels**, `src/detonator.rs`. A parachute thrown with the detonator waits packed on a channel, as a grenade does. A fan blows from the start as before until `b` beside it sets it on a channel; it is then still until its click, blows to the round's end, and waits again the next round.
+
+**The planes and their pilots**, `src/pilot.rs`. `burns` and `hook_slip` are numbers any plane's table may have: the turboprop burns, 5% a second of the catch, until foam under it or a pulse near it, and the cargo plane's bent hook misses a wire three times in ten, the wire left lying. Each pilot calls the plane in and speaks again half way, and remarks once a round on each thing the crew does to it. Text only; there are no voices.
+
+**The parachute that saves you**, `src/canopy.rs`. `chute` off one's feet in the air opens the player's own over them; on their feet it is thrown, as before. It lifts once, glides by the arrows, drifts toward the deck with none held, and sets them on their feet, or in the sea to be fetched. It is used up.
+
+**The patrol boat**, `Ship::Patrol` in `src/ship.rs`.
+
+- A deck of 640 by 200, no rings, one mount, and the mast where the island's body is, which any line holds fast to (`World::is_mast`). Six start spots, the button, the computer and the yellow square stand clear of every wing of its run.
+- **Its run** is `boat_run`, the biplane, the hopper, the trainer, the triplane, the fighter and the interceptor, and then the interceptor again, each paying `boat_pay`, 1.6, times its value.
+- **The agent's choice, which the owner did not make**: it is chosen at the shop, a free row that changes ships and back before a run's first round with nothing on the deck. "Beating a run unlocks the next ship" waits for a run that can be beaten and a game that saves.
+- As measured by `tests/patrol.rs`: a line from the mast to the hook, tied as the plane passes the mast, catches every hooked plane at 47% damage or more, the fighter at 100%; tied earlier it swings the plane off the side. One parachute stops the biplane and the hopper, two each of the rest.
+
+**The money**: `tests/economy.rs`, with none of this bought, earns $60,390 over fifteen rounds and spends $12,500. The dearest upgrade can be paid for after round 3.
+
+Checked: `cargo test` and `cargo lint`; `cargo sim fuzz`, 340 runs of 900 frames, three players on decks fitted out through the shop on both ships and one bare patrol boat, with none failing; `cargo sim check` on both ships; a rollback match of two on the carrier and six on the patrol boat with upgrades and all three lines; and pictures of the shop, the foam, the harpoon, the fire, the lines and the boat, looked at by the agent. Fuzz never had a bent hook miss, which `tests/pilot.rs` does.
+
+Not checked: `cargo ship check-wasm`, for want of clang on this machine; play in a window; a pad in the hand; and any sound by ear, the new `fire` loop among them. Not yet played by the owner.
+
+## Planes of no real type, as built
+
+Built on 2026-12-21 on the owner's "making at least 5 inspired but some of these will be nice" of a list of early, first and second war planes, and "for these planes and the ones we have already built, lets make sure we have a slight difference to real planes so we are not liable for copyright". Which five, where they fly and their numbers were the agent's choice.
+
+- **The rule**: a plane may be after a kind of plane and is no real type. It departs in its shape from what it is after, wears no air force's or airline's marks, and is not named for a real one. This is care taken in the design, not a lawyer's word that nothing can be claimed.
+- **The five**, each in `examples/models/planes.rs` with a table in `tuning.toml`:
+  - `pusher`, round 2, after the Wright brothers': an open frame with two propellers behind its wings, and one small wing in front, on two skids. The pilot lies on the wing.
+  - `hopper`, round 3, after the Blériot XI: a monoplane, its nose closed in and its tail a bare frame, its wing straight-edged and its fin tall.
+  - `triplane`, round 5, after the Fokker Dr.I: its middle wing the longest, its fin square, and blue and cream, never red.
+  - `racer`, round 7, after the P-51: its scoop on its back and not under its belly, cream and orange.
+  - `heavy`, round 11, after the B-17: its tailplane halfway up its fin and nose wheels, between the cargo plane and the bomber in size.
+- **The ones there were**, changed in their shape: the biplane has two fins on its tailplane's ends, the trainer a T for a tail, the fighter three fins, the turboprop a V, the cargo plane two fins partway out on its tailplane, the bomber a third, tall fin, the airliner a T over engines on its wings, and the jumbo two humps where it had the 747's one. Their boxes, wings, hooks and propellers are as they were, so they land and are held as before.
+- **The spitfire is the interceptor** in the code, `tuning.toml` and what the pilot calls. Its wing's tips are cut square where they were an ellipse, its fin is square and orange, it has one radiator under its chin, and the roundels and the band round its tail are gone for a mark of no air force's: cream in orange in a dark rim. Its wing's body follows the new tips. The sections above and the notes of v0.4 and v0.5 keep its old name.
+- **Fixed on the way**: the solids that cast the large planes' shadows showed through their bodies as dark slots; the jumbo's windshield floated over its nose; and the jets' window band was high on one side and low on the other.
+- **The run** is twelve planes on the carrier, where it was seven, and the supercarrier comes at round 13. It is one line, `run` in `tuning.toml`, to shorten it or put it in another order.
+- **What stops each**, one player, as measured by `tests/wires.rs`: a rope or one wire the pusher and the hopper, one wire the triplane and the racer, and three wires the heavy bomber, which parts every one of the three and is lost with two. Its wing reaches 99, short of the island; at 114 it met the island with four wires and paid a third less.
+- **The economy**, `tests/economy.rs`: the whole run, the jumbo twice, catches all fifteen landings, earns $60,390 and spends $12,500.
+
+Checked: `cargo test`, 207 of them, with the five in `tests/planes.rs` and every solid in `tests/models.rs`; `cargo lint`; and three views of each plane and a picture of each of the five rolling up the deck (`cargo test --test planes -- --ignored`, into `out/shots/planes`), looked at by the agent. Not checked: what the five cost to draw, `cargo sim fuzz`, the browser build and play in a window. Not yet played by the owner.

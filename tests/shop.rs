@@ -138,7 +138,13 @@ fn a_opens_the_shop_at_the_computer_and_b_closes_it() {
             "  BOXES X5        $150",
             "  NET             $400",
             "  DETONATOR       $600",
-            "  RAMP            $350"
+            "  RAMP            $350",
+            "  HARPOON        $2500",
+            "  WINCH POST     $2000",
+            "  FOAM CANNON    $1500",
+            "  CHAIN           $600",
+            "  RUBBER BAND     $700",
+            "  CHANGE SHIPS      $0"
         ]
     );
     assert_eq!(
@@ -162,14 +168,14 @@ fn up_and_down_choose_a_row_and_the_player_stands_still_at_the_list() {
     at_the_computer(&mut world);
     tap(&mut world, &[A, DOWN]);
     assert_eq!(world.crew[0].shop, Some(1));
-    tap(&mut world, &[DOWN; 11]);
+    tap(&mut world, &vec![DOWN; Item::ALL.len() - 1]);
     assert_eq!(world.crew[0].shop, Some(0), "down from the last row is the first");
     tap(&mut world, &[UP]);
-    assert_eq!(world.crew[0].shop, Some(11), "up from the first is the last");
+    assert_eq!(world.crew[0].shop, Some(Item::ALL.len() as u32 - 1), "up from the first is the last");
     // An arrow held moves one row, and walks nowhere.
     let from = world.player(0).pos;
     fly(&mut world, 40, |_| UP);
-    assert_eq!(world.crew[0].shop, Some(10));
+    assert_eq!(world.crew[0].shop, Some(Item::ALL.len() as u32 - 2));
     assert!((world.player(0).pos - from).length() < 0.5, "{:?}", world.player(0).pos);
 }
 
@@ -256,7 +262,10 @@ fn the_list_scrolls_with_the_chosen_row_and_marks_where_it_goes_on() {
         tops.push(shown.start);
         tap(&mut world, &[DOWN]);
     }
-    assert_eq!(tops, [0, 0, 0, 0, 0, 0, 1, 2, 2, 2, 2, 2]);
+    // The chosen row stays about the middle, but near the list's two ends.
+    let last = Item::ALL.len() - SHOP_ROWS;
+    let wanted: Vec<usize> = (0..Item::ALL.len()).map(|row| row.saturating_sub(5).min(last)).collect();
+    assert_eq!(tops, wanted);
     // Down from the last row is the first, and the list is at its top again;
     // up from the first is the last, and it is at its end.
     assert_eq!(world.shop_window(0), Some(0..SHOP_ROWS));

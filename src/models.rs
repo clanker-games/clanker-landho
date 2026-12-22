@@ -10,6 +10,8 @@ use std::f32::consts::{PI, TAU};
 use engine::prelude::*;
 use engine::trig;
 
+use crate::{DARK, HORIZON, PAINT, PLANE_RED, STEEL};
+
 const AHEAD: Vec3 = vec3(1.0, 0.0, 0.0);
 const ASIDE: Vec3 = vec3(0.0, 1.0, 0.0);
 
@@ -128,27 +130,27 @@ pub const FIGHTER: PlaneModel = PlaneModel {
     trim: None,
     hooked: true,
 };
-/// Round 4's spitfire, a fighter after the British one: smaller and faster
-/// than the prop fighter, its elliptical wing low enough to knock a player.
-pub const SPITFIRE: PlaneModel = PlaneModel {
-    name: "spitfire",
-    shadow: "spitfire_shadow",
+/// Round 4's interceptor, a fighter of no real type: smaller and faster than the
+/// prop fighter, its square-tipped wing low enough to knock a player.
+pub const INTERCEPTOR: PlaneModel = PlaneModel {
+    name: "interceptor",
+    shadow: "interceptor_shadow",
     size: vec3(104.0, 26.0, 28.0),
     hook: vec3(-51.0, 0.0, -9.0),
     prop: "prop3",
     props: &[vec3(52.0, 0.0, 1.5)],
     wings: &[
-        ring(-54.0, 14.5, 5.0, -1.1, 3.0),
-        ring(-48.0, 17.1, 13.7, -1.7, 3.0),
-        ring(-38.0, 19.4, 21.3, -2.6, 3.0),
-        ring(-22.0, 21.2, 27.4, -4.0, 3.0),
+        ring(-54.0, 17.0, 13.0, -1.1, 3.0),
+        ring(-48.0, 18.5, 16.5, -1.7, 3.0),
+        ring(-38.0, 20.0, 20.5, -2.6, 3.0),
+        ring(-22.0, 21.5, 25.5, -4.0, 3.0),
         ring(0.0, 22.0, 30.0, -6.0, 3.0),
-        ring(22.0, 21.2, 27.4, -4.0, 3.0),
-        ring(38.0, 19.4, 21.3, -2.6, 3.0),
-        ring(48.0, 17.1, 13.7, -1.7, 3.0),
-        ring(54.0, 14.5, 5.0, -1.1, 3.0),
+        ring(22.0, 21.5, 25.5, -4.0, 3.0),
+        ring(38.0, 20.0, 20.5, -2.6, 3.0),
+        ring(48.0, 18.5, 16.5, -1.7, 3.0),
+        ring(54.0, 17.0, 13.0, -1.1, 3.0),
     ],
-    trim: Some("spitfire_trim"),
+    trim: Some("interceptor_trim"),
     hooked: false,
 };
 /// Round 5's regional turboprop, round 6's cargo plane and round 7's bomber,
@@ -249,8 +251,99 @@ pub const JUMBO: PlaneModel = PlaneModel {
     trim: None,
     hooked: false,
 };
-pub const PLANES: [PlaneModel; 9] =
-    [BIPLANE, TRAINER, FIGHTER, SPITFIRE, TURBOPROP, CARGO, BOMBER, AIRLINER, JUMBO];
+/// Five more, each after an old kind of plane and no real type.
+/// An open frame after the first planes: a small wing ahead and its two
+/// propellers behind its wings.
+pub const PUSHER: PlaneModel = PlaneModel {
+    name: "pusher",
+    shadow: "pusher_shadow",
+    size: vec3(92.0, 22.0, 24.0),
+    hook: vec3(-44.0, 0.0, -7.0),
+    prop: "prop2",
+    props: &[vec3(1.0, -17.0, 4.0), vec3(1.0, 17.0, 4.0)],
+    wings: &[
+        ring(-44.0, 24.0, 18.0, -5.0, 1.8),
+        ring(44.0, 24.0, 18.0, -5.0, 1.8),
+        ring(-44.0, 24.0, 18.0, 13.0, 1.8),
+        ring(44.0, 24.0, 18.0, 13.0, 1.8),
+    ],
+    trim: None,
+    hooked: true,
+};
+/// A monoplane with a bare frame for a tail.
+pub const HOPPER: PlaneModel = PlaneModel {
+    name: "hopper",
+    shadow: "hopper_shadow",
+    size: vec3(92.0, 20.0, 26.0),
+    hook: vec3(-44.0, 0.0, -8.0),
+    prop: "prop2",
+    props: &[vec3(46.0, 0.0, 1.0)],
+    wings: &[
+        ring(-42.0, 25.0, 15.0, 7.0, 2.0),
+        ring(0.0, 28.0, 20.0, 5.0, 2.0),
+        ring(42.0, 25.0, 15.0, 7.0, 2.0),
+    ],
+    trim: None,
+    hooked: true,
+};
+/// A stubby fighter of three wings, the middle one the longest.
+pub const TRIPLANE: PlaneModel = PlaneModel {
+    name: "triplane",
+    shadow: "triplane_shadow",
+    size: vec3(88.0, 22.0, 28.0),
+    hook: vec3(-42.0, 0.0, -9.0),
+    prop: "prop2",
+    props: &[vec3(44.0, 0.0, 1.5)],
+    wings: &[
+        ring(-30.0, 20.0, 14.0, -6.5, 2.4),
+        ring(30.0, 20.0, 14.0, -6.5, 2.4),
+        ring(-41.0, 22.0, 14.0, 4.5, 2.4),
+        ring(41.0, 22.0, 14.0, 4.5, 2.4),
+        ring(-34.0, 25.0, 15.0, 17.5, 2.4),
+        ring(34.0, 25.0, 15.0, 17.5, 2.4),
+    ],
+    trim: None,
+    hooked: true,
+};
+/// A long-nosed fighter sold off to race, its scoop on its back.
+pub const RACER: PlaneModel = PlaneModel {
+    name: "racer",
+    shadow: "racer_shadow",
+    size: vec3(112.0, 26.0, 28.0),
+    hook: vec3(-54.0, 0.0, -9.0),
+    prop: "prop3",
+    props: &[vec3(55.0, 0.0, 1.5)],
+    wings: &[
+        ring(-50.0, 13.0, 13.0, -1.0, 3.0),
+        ring(0.0, 25.0, 27.0, -7.0, 3.0),
+        ring(50.0, 13.0, 13.0, -1.0, 3.0),
+    ],
+    trim: None,
+    hooked: true,
+};
+/// An old four-engined bomber, between the cargo plane and the bomber, its
+/// wing over the crew's heads and just clear of the island.
+pub const HEAVY: PlaneModel = PlaneModel {
+    name: "heavy",
+    shadow: "heavy_shadow",
+    size: vec3(222.0, 40.0, 44.0),
+    hook: vec3(-107.0, 0.0, -13.0),
+    prop: "prop4",
+    props: &[vec3(56.0, -74.0, 8.0), vec3(56.0, -38.0, 8.0), vec3(56.0, 38.0, 8.0), vec3(56.0, 74.0, 8.0)],
+    wings: &[
+        ring(-99.0, 18.0, 17.0, 13.0, 5.0),
+        ring(0.0, 32.0, 37.0, 11.0, 5.0),
+        ring(99.0, 18.0, 17.0, 13.0, 5.0),
+    ],
+    trim: None,
+    hooked: true,
+};
+/// Every plane, the last five added after the rest so the hangar's ids of the
+/// others stay.
+pub const PLANES: [PlaneModel; 14] = [
+    BIPLANE, TRAINER, FIGHTER, INTERCEPTOR, TURBOPROP, CARGO, BOMBER, AIRLINER, JUMBO, PUSHER, HOPPER, TRIPLANE, RACER,
+    HEAVY,
+];
 
 /// On the helicopter, from its origin on the ground under its mast: where its
 /// rotor turns, where its tail rotor does, and the hook a load hangs from.
@@ -349,6 +442,32 @@ pub fn draw_harpoon(d: &mut DrawList, pos: Vec3, toward: Vec3, id: u32) {
     d.solid("harpoon", pos + HARPOON_AT)
         .orient(facing(toward))
         .tag("harpoon", id);
+}
+
+/// A foam cannon at `pos`, on the harpoon's pedestal, aimed along `toward`.
+pub fn draw_foam_cannon(d: &mut DrawList, pos: Vec3, toward: Vec3, id: u32) {
+    d.solid("harpoon_base", pos).tag("foam_cannon", id);
+    d.solid("foam_cannon", pos + HARPOON_AT)
+        .orient(facing(toward))
+        .tag("foam_cannon", id);
+}
+
+/// The patrol boat's mast, its body's middle at `middle`: the pole, its yard
+/// with a lamp at each end, stays to the deck and a radar bar that turns by
+/// `spin`.
+pub fn draw_mast(d: &mut DrawList, middle: Vec3, spin: f32, id: u32) {
+    let foot = vec3(middle.x, middle.y, 0.0);
+    let up = |z: f32| foot + vec3(0.0, 0.0, z);
+    d.block(up(3.0), vec3(18.0, 18.0, 6.0), DARK).tag("mast", id);
+    d.block(up(48.0), vec3(6.0, 6.0, 96.0), HORIZON).tag("mast", id);
+    d.block(up(30.0), vec3(6.4, 6.4, 8.0), PLANE_RED).no_shadow().tag("mast", id);
+    d.block(up(76.0), vec3(3.0, 44.0, 3.0), STEEL).tag("mast", id);
+    for side in [-1.0, 1.0] {
+        d.block(up(79.0) + vec3(0.0, 21.0 * side, 0.0), vec3(4.0, 4.0, 4.0), PAINT)
+            .no_shadow()
+            .tag("mast", id);
+    }
+    d.block(up(98.0), vec3(3.0, 22.0, 4.0), DARK).turn(spin).tag("mast", id);
 }
 
 /// The island, its middle at `middle`, and its radar turned by `spin`.

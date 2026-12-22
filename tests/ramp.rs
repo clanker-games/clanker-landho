@@ -268,7 +268,7 @@ fn a_run_that_ends_takes_the_ramps_with_it() {
 #[test]
 #[ignore = "a measure, to tune by"]
 fn measure_every_plane_over_ramps() {
-    for plane in ["biplane", "trainer", "fighter", "spitfire", "turboprop", "cargo", "bomber"] {
+    for plane in ["biplane", "trainer", "fighter", "interceptor", "turboprop", "cargo", "bomber"] {
         for count in [0, 1, 2] {
             let (events, speed, world) = rolled(plane, count, 0.0);
             let rode = events.iter().filter(|(_, event)| *event == Event::Ramped).count();

@@ -1,4 +1,4 @@
-//! Planes with no hook, and the net: the spitfire, the airliner and the
+//! Planes with no hook, and the net: the interceptor, the airliner and the
 //! jumbo have no landing hook, so an arresting wire is never snagged by
 //! them and a line on their tail holds by suction only; a net bought at the
 //! shop and hung between two planted poles catches any plane by its nose,
@@ -139,14 +139,14 @@ fn netted_big(plane: &str, at: &[f32], wide: f32) -> (World, Vec<(u32, Event)>) 
 }
 
 #[test]
-fn the_spitfire_the_airliner_and_the_jumbo_have_no_hook() {
+fn the_interceptor_the_airliner_and_the_jumbo_have_no_hook() {
     let hookless: Vec<&str> = PLANES.iter().filter(|plane| !plane.hooked).map(|plane| plane.name).collect();
-    assert_eq!(hookless, ["spitfire", "airliner", "jumbo"]);
+    assert_eq!(hookless, ["interceptor", "airliner", "jumbo"]);
 }
 
 #[test]
 fn a_wire_never_snags_a_plane_with_no_hook_and_a_line_on_its_tail_holds_by_suction() {
-    let mut world = World::new(1, Tuning { start: "round".to_string(), ..tuned(&["spitfire"], &[]) });
+    let mut world = World::new(1, Tuning { start: "round".to_string(), ..tuned(&["interceptor"], &[]) });
     let mut on_hook = None;
     let events = fly(&mut world, 2400, |world| {
         if on_hook.is_none() && world.plane().is_some() {
@@ -198,8 +198,8 @@ fn a_net_is_bought_taken_from_the_crate_and_hung_between_two_poles() {
 }
 
 #[test]
-fn a_net_catches_the_spitfire_and_tears_after_one_catch() {
-    let (world, events) = netted("spitfire", &[300.0], 100.0);
+fn a_net_catches_the_interceptor_and_tears_after_one_catch() {
+    let (world, events) = netted("interceptor", &[300.0], 100.0);
     assert!(has(&events, |event| matches!(event, Event::Netted { .. })), "{events:?}");
     let Some(Event::Caught { damage, .. }) = ending(&events) else {
         panic!("not caught: {:?}", ending(&events));
@@ -207,7 +207,7 @@ fn a_net_catches_the_spitfire_and_tears_after_one_catch() {
     assert!(damage < 0.05, "a net costs little, and spares a light plane strain: {damage}");
     assert!(world.nets.is_empty(), "it is used up");
     // Untouched, it runs off the bow.
-    let mut bare = World::new(1, Tuning { start: "round".to_string(), ..tuned(&["spitfire"], &[]) });
+    let mut bare = World::new(1, Tuning { start: "round".to_string(), ..tuned(&["interceptor"], &[]) });
     stand_at(&mut bare, vec3(900.0, -150.0, 0.0), 0.0);
     assert_eq!(ending(&fly(&mut bare, 2400, |_| Input::NONE)), Some(Event::Lost));
 }
@@ -260,9 +260,9 @@ fn measure() {
     }
     let spots = [300.0, 600.0, 900.0, 1200.0];
     for count in 0..=2 {
-        let (world, events) = netted("spitfire", &spots[..count], 100.0);
+        let (world, events) = netted("interceptor", &spots[..count], 100.0);
         let x = world.plane().map_or(0.0, |plane| plane.pos.x);
-        println!("spitfire, {count} nets: {:?} at {x:.0}", ending(&events));
+        println!("interceptor, {count} nets: {:?} at {x:.0}", ending(&events));
     }
     for plane in ["airliner", "jumbo"] {
         for count in 0..=4 {
@@ -293,7 +293,7 @@ fn pictures() {
             world.crew[0].tilt = -trig::atan2(gap.z, gap.ground().length());
         }
     };
-    let mut world = World::new(1, tuned(&["spitfire"], &[]));
+    let mut world = World::new(1, tuned(&["interceptor"], &[]));
     hang(&mut world, 500.0, 100.0);
     stand_at(&mut world, vec3(380.0, -150.0, 0.0), 0.0);
     look(&mut world, vec3(500.0, 0.0, 20.0));

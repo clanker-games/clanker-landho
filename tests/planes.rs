@@ -1,13 +1,16 @@
 //! The run's planes, a round each: the biplane, the prop trainer, the prop
-//! fighter, the spitfire, the turboprop, the cargo plane and the bomber, and
+//! fighter, the interceptor, the turboprop, the cargo plane and the bomber, and
 //! the bomber again after them. Each flies as its own model,
 //! with its own box, hook, wings, mass, speed, value and call; the trainer is
 //! too heavy for one player bare-handed and a light anchor holds it; the
-//! fighter comes in faster, and only a heavy anchor holds it; the spitfire
+//! fighter comes in faster, and only a heavy anchor holds it; the interceptor
 //! faster still, and a heavy anchor's line pops off its body.
 
 use engine::prelude::*;
-use landho::models::{AIRLINER, BIPLANE, BOMBER, CARGO, FIGHTER, JUMBO, PlaneModel, SPITFIRE, TRAINER, TURBOPROP};
+use landho::models::{
+    AIRLINER, BIPLANE, BOMBER, CARGO, FIGHTER, HEAVY, HOPPER, INTERCEPTOR, JUMBO, PUSHER, PlaneModel, RACER, TRAINER,
+    TRIPLANE, TURBOPROP,
+};
 use landho::{
     BUTTON_AT, COMPUTER_AT, Event, FIRE, Item, LIVES, PLANE, PLAYER, Phase, Plunger, TIE, Tuning,
     World, call, touchdown,
@@ -69,7 +72,7 @@ fn tuned(start: &str, run: &[&str]) -> Tuning {
     (tuning.biplane.mass, tuning.biplane.speed, tuning.biplane.value) = (10.0, 200.0, 1000);
     (tuning.trainer.mass, tuning.trainer.speed, tuning.trainer.value) = (28.0, 200.0, 1500);
     (tuning.fighter.mass, tuning.fighter.speed, tuning.fighter.value) = (12.0, 280.0, 2000);
-    (tuning.spitfire.mass, tuning.spitfire.speed, tuning.spitfire.value) = (10.0, 330.0, 2500);
+    (tuning.interceptor.mass, tuning.interceptor.speed, tuning.interceptor.value) = (10.0, 330.0, 2500);
     tuning
 }
 
@@ -211,11 +214,14 @@ fn a_run_flies_the_biplane_the_trainer_and_the_fighter_each_as_itself() {
 }
 
 #[test]
-fn rounds_five_to_seven_fly_the_turboprop_the_cargo_plane_and_the_bomber_each_larger() {
+fn a_run_flies_fourteen_planes_and_its_large_ones_are_each_larger() {
     let tuning = Tuning::default();
     assert_eq!(
-        [4, 5, 6, 7, 8, 9, 10].map(|round| tuning.plane(round).0),
-        [SPITFIRE, TURBOPROP, CARGO, BOMBER, AIRLINER, JUMBO, JUMBO],
+        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map(|round| tuning.plane(round).0),
+        [
+            BIPLANE, PUSHER, HOPPER, TRAINER, TRIPLANE, FIGHTER, RACER, INTERCEPTOR, TURBOPROP, CARGO, HEAVY, BOMBER,
+            AIRLINER, JUMBO, JUMBO,
+        ],
         "the run as it ships"
     );
     // Each is longer, wider across its wings and heavier than the last.
@@ -283,28 +289,28 @@ fn the_fighter_runs_a_light_anchor_off_the_bow_and_a_heavy_one_holds_it() {
 }
 
 #[test]
-fn the_spitfire_comes_in_smaller_and_faster_than_the_fighter_and_pops_a_heavy_anchor_off_its_body() {
+fn the_interceptor_comes_in_smaller_and_faster_than_the_fighter_and_pops_a_heavy_anchor_off_its_body() {
     // It flies as itself: its model's hook, its mass, its wheels on the deck
     // and its speed, called by the pilot.
-    let tuning = tuned("round", &["spitfire"]);
+    let tuning = tuned("round", &["interceptor"]);
     let mut world = World::new(1, tuning.clone());
     let player = world.player_mass();
     let numbers = *world.flying().1;
-    assert_eq!(world.flying().0, SPITFIRE);
+    assert_eq!(world.flying().0, INTERCEPTOR);
     while world.phase != Phase::Approach {
         fly(&mut world, 1, |_| Input::NONE);
     }
-    assert_eq!(world.banner(0).as_deref(), Some(call(&SPITFIRE)));
+    assert_eq!(world.banner(0).as_deref(), Some(call(&INTERCEPTOR)));
     while world.phase == Phase::Approach {
         let plane = world.plane().expect("it flies");
         let hook = world.hook().expect("it has a hook");
-        assert!((hook - plane.pos - SPITFIRE.hook).length() < 0.01);
+        assert!((hook - plane.pos - INTERCEPTOR.hook).length() < 0.01);
         fly(&mut world, 1, |_| Input::NONE);
     }
     let plane = world.plane().expect("it rolls");
     let mass = world.plane_mass().expect("it is a body");
     assert!((mass - numbers.mass * player).abs() < mass * 0.01, "{mass}");
-    assert!((plane.pos.z - touchdown(&SPITFIRE).z).abs() < 1.0, "{:?}", plane.pos);
+    assert!((plane.pos.z - touchdown(&INTERCEPTOR).z).abs() < 1.0, "{:?}", plane.pos);
     assert!((plane.vel.x - numbers.speed).abs() < 15.0, "{:?}", plane.vel);
     let hook = world.hook().expect("it has a hook");
     assert!(hook.z < world.tuning.wire_snag, "its hook at {hook:?}");
@@ -312,19 +318,70 @@ fn the_spitfire_comes_in_smaller_and_faster_than_the_fighter_and_pops_a_heavy_an
     // Smaller and lighter than the fighter, faster, so its approach is the
     // shortest yet, and it pays more.
     let fighter = tuning.plane_of("fighter");
-    assert!(SPITFIRE.size.x < FIGHTER.size.x && numbers.mass < fighter.mass);
+    assert!(INTERCEPTOR.size.x < FIGHTER.size.x && numbers.mass < fighter.mass);
     assert!(numbers.speed > fighter.speed + 30.0 && numbers.value > fighter.value);
-    let both = tuned("round", &["fighter", "spitfire"]);
-    let (spitfire, fighter) = (both.approach_frames(2), both.approach_frames(1));
-    assert!(spitfire + 12 < fighter, "the spitfire's approach {spitfire} frames, the fighter's {fighter}");
+    let both = tuned("round", &["fighter", "interceptor"]);
+    let (interceptor, fighter) = (both.approach_frames(2), both.approach_frames(1));
+    assert!(interceptor + 12 < fighter, "the interceptor's approach {interceptor} frames, the fighter's {fighter}");
 
     // Bare-handed it is lost, and so with a light anchor. A heavy anchor,
     // which holds the fighter, is tied to its body by suction, and the
-    // spitfire yanks it off and runs off the bow.
-    assert_eq!(ending(&bare_handed("spitfire")), Some(Event::Lost));
-    let (light, _) = anchored("spitfire", false);
+    // interceptor yanks it off and runs off the bow.
+    assert_eq!(ending(&bare_handed("interceptor")), Some(Event::Lost));
+    let (light, _) = anchored("interceptor", false);
     assert_eq!(ending(&light), Some(Event::Lost), "{light:?}");
-    let (heavy, _) = anchored("spitfire", true);
+    let (heavy, _) = anchored("interceptor", true);
     assert!(heavy.iter().any(|(_, event)| matches!(event, Event::Popped { .. })), "{heavy:?}");
     assert_eq!(ending(&heavy), Some(Event::Lost), "{heavy:?}");
+}
+
+#[test]
+fn the_five_old_planes_each_fly_as_themselves_and_one_rope_holds_only_the_light_two() {
+    let mut names = Vec::new();
+    for (model, caught) in [(PUSHER, true), (HOPPER, true), (TRIPLANE, false), (RACER, false), (HEAVY, false)] {
+        let mut world = World::new(1, tuned("round", &[model.name]));
+        while world.phase != Phase::Catch {
+            fly(&mut world, 1, |_| Input::NONE);
+        }
+        assert_eq!(world.flying().0, model);
+        assert_eq!(world.phase, Phase::Catch, "{}", model.name);
+        // None borrows another's call.
+        assert_ne!(call(&model), call(&BIPLANE));
+        names.push(call(&model));
+        let plane = world.plane().expect("it rolls");
+        assert!((plane.vel.x - world.flying().1.speed).abs() < 15.0, "{}: {:?}", model.name, plane.vel);
+        // Its hook rides low enough to snag a wire.
+        let hook = world.hook().expect("it has a hook");
+        assert!(model.hooked && hook.z < world.tuning.wire_snag, "{}: its hook at {hook:?}", model.name);
+
+        let events = bare_handed(model.name);
+        assert!(events.iter().any(|(_, event)| *event == Event::Tied { seat: 0 }), "{}: {events:?}", model.name);
+        let end = ending(&events);
+        assert_eq!(matches!(end, Some(Event::Caught { .. })), caught, "{}: {end:?}", model.name);
+    }
+    names.sort_unstable();
+    names.dedup();
+    assert_eq!(names.len(), 5);
+}
+
+/// Pictures of the five old planes, each rolling up the deck toward a player
+/// beside its path, to look at, in `out/shots/planes`.
+#[test]
+#[ignore = "pictures, for a person to look at"]
+fn pictures() {
+    std::fs::create_dir_all("out/shots/planes").expect("a folder for the pictures");
+    // How far ahead of the plane the player stands, and how far to its side.
+    for (model, ahead, aside) in
+        [(PUSHER, 46.0, 62.0), (HOPPER, 46.0, 62.0), (TRIPLANE, 46.0, 62.0), (RACER, 56.0, 66.0), (HEAVY, 130.0, 110.0)]
+    {
+        let mut world = World::new(1, tuned("round", &[model.name]));
+        while world.plane().is_none_or(|plane| world.phase != Phase::Catch || plane.pos.x < 250.0) {
+            fly(&mut world, 1, |_| Input::NONE);
+        }
+        let at = world.plane().expect("it rolls").pos;
+        world.physics.place(PLAYER, vec3(at.x + ahead, at.y + aside, 10.0), Turn3::NONE);
+        aim_at(&mut world, at);
+        let file = format!("out/shots/planes/{}.png", model.name);
+        render(&world, Overlay::Off).write_png(file, 2).expect("a picture");
+    }
 }

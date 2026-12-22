@@ -13,7 +13,7 @@ use engine::trig;
 
 use crate::models::{
     ANCHOR_RING, CRATE_TOP, FAN_FRAMES, PLANES, PROP_FRAMES, ROTOR_FRAMES, SLING_AT, draw_fan,
-    draw_harpoon, draw_heli, draw_plane, draw_plunger, spin,
+    draw_foam_cannon, draw_harpoon, draw_heli, draw_plane, draw_plunger, spin,
 };
 use crate::draw_line;
 
@@ -26,7 +26,7 @@ const SLUNG: f32 = 44.0;
 /// four small ones ahead of the player at the start, astern, the three large
 /// ones behind them, toward the bow, and the two jets past the carrier's bow,
 /// on the supercarrier's longer deck, where the hangar is.
-const PARKED: [(Vec3, f32); 9] = [
+const PARKED: [(Vec3, f32); 14] = [
     (vec3(330.0, -78.0, 0.0), 0.5),
     (vec3(214.0, 92.0, 0.0), -0.45),
     (vec3(196.0, -84.0, 0.0), 0.4),
@@ -36,12 +36,18 @@ const PARKED: [(Vec3, f32); 9] = [
     (vec3(1080.0, 10.0, 0.0), PI - 0.1),
     (vec3(1380.0, -100.0, 0.0), 0.2),
     (vec3(1630.0, 70.0, 0.0), PI - 0.12),
+    // The five old ones, down the port side, and the heavy one by the bow.
+    (vec3(230.0, -200.0, 0.0), 0.6),
+    (vec3(350.0, -200.0, 0.0), 0.6),
+    (vec3(470.0, -200.0, 0.0), 0.6),
+    (vec3(600.0, -200.0, 0.0), 0.6),
+    (vec3(1130.0, -190.0, 0.0), 0.1),
 ];
 
 /// Everything of the hangar, at step `frame`.
 pub fn draw(d: &mut DrawList, frame: u32) {
     // The planes: the biplane's propeller turning, the others' still.
-    let turning = [spin(frame, PROP_FRAMES), 0.6, 0.3, 0.4, 0.2, 0.9, 0.5, 0.1, 0.7];
+    let turning = [spin(frame, PROP_FRAMES), 0.6, 0.3, 0.4, 0.2, 0.9, 0.5, 0.1, 0.7, 0.2, 0.5, 0.8, 0.3, 0.6];
     for (index, model) in PLANES.iter().enumerate() {
         let (at, heading) = PARKED[index];
         let pos = at + vec3(0.0, 0.0, model.size.z / 2.0);
@@ -73,6 +79,7 @@ pub fn draw(d: &mut DrawList, frame: u32) {
     d.solid("bollard", bollard).tag("bollard", 0);
     draw_line(d, anchor + ANCHOR_RING, bollard + vec3(0.0, 0.0, 6.0), "sling", 1);
     draw_harpoon(d, vec3(426.0, 76.0, 0.0), vec3(-1.0, -0.4, 0.25), 0);
+    draw_foam_cannon(d, vec3(470.0, 84.0, 0.0), vec3(-1.0, 0.3, 0.2), 0);
     d.solid("crate", vec3(424.0, 110.0, 0.0)).turn(0.2).tag("crate", 2);
     // The small things, nearest: a parachute's pack, a grenade and a plunger.
     d.solid("chute_pack", vec3(474.0, 22.0, 5.0)).turn(0.5).tag("chute_pack", 0);

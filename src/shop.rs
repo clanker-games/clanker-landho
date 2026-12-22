@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     CANVAS_SIZE, CHUTE, COMPUTER, DARK, DETONATE, Event, FIRE, GOODS, HUD_INK, HUD_SHADE, PAINT,
-    Phase, RETICLE_OFF, SEA, STEEL, TEXT_SCALE, THROW, TIE, Tuning, World,
+    MATERIAL, Material, Phase, RETICLE_OFF, SEA, STEEL, Ship, TEXT_SCALE, THROW, TIE, Tuning, Upgrade, World,
 };
 
 /// Where the computer's post stands on the deck, at the island's foot on the
@@ -96,11 +96,23 @@ pub enum Item {
     /// A ramp, a wedge the plane's wheels ride up and drop off
     /// ([`crate::ramp`]).
     Ramp,
+    /// The ship's upgrades, each bought once for the run and stood on a
+    /// mount ([`crate::upgrade`]).
+    Harpoon,
+    Winch,
+    Foam,
+    /// What a line may be made of besides rope, each bought once for the run
+    /// ([`crate::material`]).
+    Chain,
+    Band,
+    /// The other ship to run on, for nothing, before a run's first round
+    /// ([`crate::ship`]).
+    Ship,
 }
 
 impl Item {
     /// The shop's list, in its order.
-    pub const ALL: [Item; 12] = [
+    pub const ALL: [Item; 18] = [
         Item::Anchor,
         Item::HeavyAnchor,
         Item::Grenade,
@@ -113,7 +125,32 @@ impl Item {
         Item::Net,
         Item::Detonator,
         Item::Ramp,
+        Item::Harpoon,
+        Item::Winch,
+        Item::Foam,
+        Item::Chain,
+        Item::Band,
+        Item::Ship,
     ];
+
+    /// The material for lines it is, if it is one.
+    pub fn material(self) -> Option<Material> {
+        match self {
+            Item::Chain => Some(Material::Chain),
+            Item::Band => Some(Material::Band),
+            _ => None,
+        }
+    }
+
+    /// The upgrade of the ship it is, if it is one.
+    pub fn upgrade(self) -> Option<Upgrade> {
+        match self {
+            Item::Harpoon => Some(Upgrade::Harpoon),
+            Item::Winch => Some(Upgrade::Winch),
+            Item::Foam => Some(Upgrade::Foam),
+            _ => None,
+        }
+    }
 
     /// Its name on the shop's list.
     pub fn name(self) -> &'static str {
@@ -130,6 +167,12 @@ impl Item {
             Item::Net => "NET",
             Item::Detonator => "DETONATOR",
             Item::Ramp => "RAMP",
+            Item::Harpoon => "HARPOON",
+            Item::Winch => "WINCH POST",
+            Item::Foam => "FOAM CANNON",
+            Item::Chain => "CHAIN",
+            Item::Band => "RUBBER BAND",
+            Item::Ship => "CHANGE SHIPS",
         }
     }
 
@@ -147,6 +190,12 @@ impl Item {
             Item::Net => "NET",
             Item::Detonator => "DETONATOR",
             Item::Ramp => "RAMP",
+            Item::Harpoon => "HARPOON",
+            Item::Winch => "WINCH",
+            Item::Foam => "FOAM CANNON",
+            Item::Chain => "CHAIN",
+            Item::Band => "BAND",
+            Item::Ship => "SHIP",
         }
     }
 
@@ -165,6 +214,12 @@ impl Item {
             Item::Net => "{a} AT TWO POLES HANGS IT. CATCHES ANY PLANE.",
             Item::Detonator => "NO FUSES: {detonate} SETS OFF CHANNEL 1, THEN 2, 3.",
             Item::Ramp => "{a} SETS IT. JOLTS A PLANE SLOWER, AT A COST.",
+            Item::Harpoon => "ON A MOUNT. {fire} BESIDE IT SPEARS ANY PLANE.",
+            Item::Winch => "ON A MOUNT. TIE IT TO THE PLANE, HOLD {a}.",
+            Item::Foam => "ON A MOUNT. SLOWS PLANES, TRIPS RUNNERS.",
+            Item::Chain => "FOR EVERY GUN. {material} SETS IT. HOLDS HARD.",
+            Item::Band => "FOR EVERY GUN. {material} SETS IT. SHOOTS BACK.",
+            Item::Ship => "PATROL BOAT OR CARRIER. TINY DECK, BETTER PAY.",
         }
     }
 
@@ -183,6 +238,12 @@ impl Item {
             Item::Net => tuning.net_price,
             Item::Detonator => tuning.detonator_price,
             Item::Ramp => tuning.ramp_price,
+            Item::Harpoon => tuning.harpoon_price,
+            Item::Winch => tuning.winch_price,
+            Item::Foam => tuning.foam_price,
+            Item::Chain => tuning.chain_price,
+            Item::Band => tuning.band_price,
+            Item::Ship => 0,
         }
     }
 }
@@ -277,8 +338,21 @@ impl World {
     /// Why the shop will not sell `item` now, if it will not.
     pub fn refusal(&self, item: Item) -> Option<&'static str> {
         let stack = self.tuning.box_stack.max(1);
-        if self.money < item.price(&self.tuning) {
+        if item.upgrade().is_some_and(|upgrade| self.fittings.owned.contains(&upgrade)) {
+            Some("THE SHIP HAS ONE ALREADY.")
+        } else if item.material().is_some_and(|it| self.materials.contains(&it)) {
+            Some("EVERY GUN HAS IT ALREADY.")
+        } else if item == Item::Ship {
+            let laden = !self.goods.is_empty() || self.on_its_way() > 0;
+            match () {
+                () if self.round > 1 => Some("ONLY BEFORE THE FIRST ROUND."),
+                () if laden => Some("NOT WITH YOUR THINGS ON THE DECK."),
+                () => None,
+            }
+        } else if self.money < item.price(&self.tuning) {
             Some("NOT ENOUGH MONEY.")
+        } else if item.upgrade().is_some() || item.material().is_some() {
+            None
         } else if item == Item::RingRow {
             self.all_rows().then_some("EVERY ROW OF RINGS IS IN.")
         } else if item == Item::Detonator {
@@ -305,6 +379,18 @@ impl World {
         } else if item == Item::Detonator {
             // The detonator is the crew's at once, each player's own clicker.
             self.detonator = true;
+        } else if let Some(upgrade) = item.upgrade() {
+            self.own(upgrade, events);
+        } else if let Some(material) = item.material() {
+            self.materials.push(material);
+        } else if item == Item::Ship {
+            self.tuning.ship = match self.ship {
+                Ship::Patrol => Ship::Carrier,
+                _ => Ship::Patrol,
+            };
+            self.crew.iter_mut().for_each(|member| member.shop = None);
+            let ship = self.tuning.ship_of(self.round);
+            self.move_to(ship, events);
         } else {
             self.orders.push(item);
         }
@@ -336,6 +422,7 @@ impl World {
         member.held_throw = input.held(THROW);
         member.held_chute = input.held(CHUTE);
         member.held_detonate = input.held(DETONATE);
+        member.held_material = input.held(MATERIAL);
         let Some(row) = member.shop else {
             return;
         };
@@ -399,6 +486,20 @@ impl World {
         }
         if item == Item::Detonator {
             return Some("THE CREW'S AT ONCE, AND FOR THE RUN.".to_string());
+        }
+        if item.upgrade().is_some() {
+            let full = (0..self.ship.mounts().len()).all(|slot| self.on_mount(slot).is_some());
+            return Some(if full {
+                "EVERY MOUNT IS TAKEN. {a} BESIDE ONE SWAPS IT.".to_string()
+            } else {
+                "FITTED TO A MOUNT AT ONCE, FOR THE RUN.".to_string()
+            });
+        }
+        if item == Item::Ship {
+            return Some(format!("THE CREW IS ON THE {}.", self.ship.name()));
+        }
+        if item.material().is_some() {
+            return Some("IN EVERY GUN AT ONCE, FOR THE RUN.".to_string());
         }
         match self.on_its_way() {
             0 => Some("THE HELICOPTER BRINGS IT TO THE YELLOW SQUARE.".to_string()),

@@ -19,7 +19,7 @@ use engine::prelude::*;
 use physics::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::ragdoll::HELMETS;
+use crate::detonator::draw_channel;
 use crate::rescue::{ARRIVED, HOOK_RADIUS, SETTLED, SETTLED_SPEED, SLACK, toward};
 use crate::{
     CRATE, Event, FALL_Z, GOOD_IDS, GOODS, Item, PAINT, PLANE_RED, SEATS, SLING, STEEL,
@@ -114,6 +114,9 @@ pub struct Good {
     pub channel: u32,
     #[serde(default)]
     pub seat: u32,
+    /// Whether a fan on a channel has had its click this round and blows.
+    #[serde(default)]
+    pub running: bool,
 }
 
 /// Where a delivery is.
@@ -167,7 +170,13 @@ impl Item {
             | Item::Boxes
             | Item::Net
             | Item::Detonator
-            | Item::Ramp => None,
+            | Item::Ramp
+            | Item::Harpoon
+            | Item::Winch
+            | Item::Foam
+            | Item::Chain
+            | Item::Band
+            | Item::Ship => None,
         }
     }
 }
@@ -203,6 +212,13 @@ impl World {
         let physics = &self.physics;
         self.ties.retain(|tie| physics.joint(*tie).is_some());
         self.shed_chutes(id);
+    }
+
+    /// An `item` stands still on the deck at `at`, as a crate that opens
+    /// there leaves it: its body's id, or none if the deck holds no more.
+    pub fn set_down(&mut self, item: Item, at: Vec3) -> Option<u32> {
+        let up = if item == Item::Fan { 0.0 } else { 8.0 };
+        self.add_good(item, at + vec3(0.0, 0.0, up), Vec3::ZERO, 0)
     }
 
     /// A thing the crew bought as a body at `pos`, moving at `vel`: an
@@ -268,6 +284,7 @@ impl World {
             fuse,
             planted: false,
             channel: 0,
+            running: false,
             seat: 0,
         });
         Some(id)
@@ -615,7 +632,11 @@ impl World {
                         .scale(BOX_SIDE / CRATE_SIDE)
                         .tag("box", good.id);
                 }
-                None if good.item == Item::Fan => self.draw_fan_good(d, good.id),
+                None if good.item == Item::Fan => {
+                    self.draw_fan_good(d, good);
+                    let top = body.pos + vec3(0.0, 0.0, crate::fan::FAN_SIZE.z / 2.0);
+                    draw_channel(d, top, good.seat, good.channel, good.id);
+                }
                 None if good.item == Item::Ramp => self.draw_ramp(d, good.id),
                 None if good.item == Item::Net => {
                     d.block(body.pos, crate::net::ROLL, crate::ROPE)
@@ -637,16 +658,7 @@ impl World {
                             .no_shadow()
                             .tag("grenade", good.id);
                     }
-                    // One on a channel of the detonator: as many lights as
-                    // its channel, one over the other, in the helmet's color
-                    // of the player whose click sets it off.
-                    let helmet = HELMETS[good.seat as usize % HELMETS.len()];
-                    for light in 0..good.channel {
-                        let up = 6.5 + 3.5 * light as f32;
-                        d.block(body.pos + vec3(0.0, 0.0, up), vec3(2.5, 2.5, 2.5), helmet)
-                            .no_shadow()
-                            .tag("channel", good.id);
-                    }
+                    draw_channel(d, body.pos, good.seat, good.channel, good.id);
                 }
             }
         }
@@ -679,12 +691,21 @@ impl World {
             if twice || !GOOD_IDS.contains(&good.id) || self.physics.body(good.id).is_none() {
                 return Err(format!("{good:?} is listed twice, or has no body of its own"));
             }
-            // Only an unlit grenade waits on a channel, of a player on the
-            // deck, and what waits on none is no one's.
-            let waits = good.item == Item::Grenade
-                && good.fuse == 0
+            // Only an unlit grenade, a fan or a parachute in its flight is on
+            // a channel, of a player on the deck, and what is on none is no
+            // one's.
+            let may = match good.item {
+                Item::Grenade => good.fuse == 0,
+                Item::Parachute => good.fuse > 0,
+                Item::Fan => true,
+                _ => false,
+            };
+            let waits = may
                 && good.channel <= crate::detonator::CHANNELS
                 && self.crew.get(good.seat as usize).is_some_and(|member| member.here);
+            if good.running && good.channel == 0 {
+                return Err(format!("{good:?} runs on no channel"));
+            }
             if (good.channel > 0 && !(waits && self.detonator)) || (good.channel == 0 && good.seat != 0)
             {
                 return Err(format!("{good:?} waits on a channel it may not"));

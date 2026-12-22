@@ -141,10 +141,11 @@ fn wires_for(plane: &str) -> Vec<f32> {
     match plane {
         "turboprop" => vec![100.0, 225.0],
         "cargo" => vec![100.0, 225.0, 350.0],
+        "heavy" => vec![100.0, 225.0, 350.0, 475.0],
         "bomber" => vec![100.0, 225.0, 350.0, 475.0, 600.0],
         // The biplane, bare-handed: the rope tied to its hook; the planes
         // with no hook, nets.
-        "biplane" | "spitfire" | "airliner" | "jumbo" => vec![],
+        "biplane" | "pusher" | "hopper" | "interceptor" | "airliner" | "jumbo" => vec![],
         _ => vec![100.0],
     }
 }
@@ -152,7 +153,7 @@ fn wires_for(plane: &str) -> Vec<f32> {
 /// How many nets each round's plane needs: those with no hook.
 fn nets_for(plane: &str) -> u32 {
     match plane {
-        "spitfire" => 1,
+        "interceptor" => 1,
         "airliner" => 2,
         "jumbo" => 3,
         _ => 0,
@@ -224,7 +225,9 @@ fn a_whole_run_pays_for_its_cable_and_catches_every_plane() {
     let mut world = World::new(7, Tuning::default());
     assert_eq!((world.money, world.cable), (0, world.tuning.start_cable));
     let (mut spent, mut earned) = (0, 0);
-    for _ in 0..10 {
+    // Every plane of the run, and the last one again.
+    let rounds = world.tuning.run.len() + world.tuning.big_run.len() + 1;
+    for _ in 0..rounds {
         assert_eq!(world.phase, Phase::Waiting);
         let round = world.round;
         let plane = world.flying().0.name;
@@ -259,7 +262,7 @@ fn a_whole_run_pays_for_its_cable_and_catches_every_plane() {
             buy_nets(&mut world, poles, nets);
             spent += cost;
             let wide = match world.ship {
-                Ship::Carrier => 100.0,
+                Ship::Carrier | Ship::Patrol => 100.0,
                 Ship::Supercarrier => 200.0,
             };
             for x in [300.0, 600.0, 900.0].into_iter().take(nets as usize) {
@@ -271,7 +274,7 @@ fn a_whole_run_pays_for_its_cable_and_catches_every_plane() {
         tap(&mut world, &[A]);
         assert_eq!(world.phase, Phase::Prep);
         let clear = match world.ship {
-            Ship::Carrier => vec3(900.0, -140.0, 0.0),
+            Ship::Carrier | Ship::Patrol => vec3(900.0, -140.0, 0.0),
             Ship::Supercarrier => vec3(1000.0, -240.0, 0.0),
         };
         let rope = wires.is_empty() && nets == 0;

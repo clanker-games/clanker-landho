@@ -358,3 +358,94 @@ fn a_run_that_ends_takes_the_detonator_with_it() {
     assert!(!world.detonator && world.goods.is_empty());
     assert_eq!(world.refusal(Item::Detonator), None);
 }
+
+/// A round of the biplane in its catch, the crew with the detonator.
+fn rolling() -> World {
+    let mut world = World::new(
+        1,
+        Tuning { run: vec!["interceptor".to_string()], ..Tuning::at_once() },
+    );
+    world.detonator = true;
+    while world.phase != Phase::Catch {
+        fly(&mut world, 1, |_| Input::NONE);
+    }
+    world
+}
+
+#[test]
+fn a_parachute_thrown_with_the_detonator_opens_at_the_click_and_not_by_its_speed() {
+    let mut world = rolling();
+    // A pack in flight that meets the plane's back.
+    world.crew[0].chutes = 1;
+    let chute = Input::NONE.holding(landho::CHUTE);
+    let (at, vel) = world.plane().map(|plane| (plane.pos, plane.vel)).expect("it rolls");
+    let from = at + vec3(0.0, 0.0, world.flying().0.size.z / 2.0 + 14.0);
+    let events = fly(&mut world, 1, |_| chute);
+    assert!(has(&events, |event| *event == Event::ChuteThrown { seat: 0 }), "{events:?}");
+    let pack = world.goods[0];
+    assert_eq!((pack.channel, pack.seat), (1, 0));
+    assert_eq!(world.next_channel(0), None, "in flight it waits on nothing");
+    world.physics.place(pack.id, from, Turn3::NONE);
+    world.physics.set_velocity(pack.id, vel + vec3(0.0, 0.0, -80.0));
+    let events = fly(&mut world, 60, |_| Input::NONE);
+    assert!(has(&events, |event| matches!(event, Event::ChuteStuck { .. })), "{events:?}");
+    assert!(!has(&events, |event| matches!(event, Event::ChuteOpened { .. })), "it waits");
+    assert!(world.plane().expect("it rolls").vel.x > world.tuning.chute_open);
+    assert_eq!((world.chutes[0].open, world.chutes[0].channel), (false, 1));
+    let speed = world.plane().expect("it rolls").vel.x;
+    let events = fly(&mut world, 30, |world| {
+        if world.chutes[0].open { Input::NONE } else { Input::NONE.holding(DETONATE) }
+    });
+    assert!(has(&events, |event| *event == Event::Detonated { seat: 0, channel: 1 }));
+    assert!(has(&events, |event| matches!(event, Event::ChuteOpened { .. })), "{events:?}");
+    assert!(world.plane().expect("it rolls").vel.x < speed - 30.0, "it brakes the plane");
+    assert_eq!(world.next_channel(0), None);
+}
+
+#[test]
+fn a_parachute_that_met_nothing_lies_on_no_channel_to_be_taken() {
+    let mut world = rolling();
+    world.crew[0].chutes = 1;
+    fly(&mut world, 1, |_| Input::NONE.holding(landho::CHUTE));
+    let flight = world.tuning.chute_flight;
+    fly(&mut world, flight + 2, |_| Input::NONE);
+    assert!(world.goods.iter().all(|good| good.channel == 0));
+}
+
+#[test]
+fn a_fan_on_a_channel_is_still_until_its_click_and_waits_again_next_round() {
+    let mut world = World::new(1, Tuning { start: "deck".to_string(), ..Tuning::default() });
+    world.detonator = true;
+    fly(&mut world, 5, |_| Input::NONE);
+    // A fan as one bought and flown in stands, blowing on a box before it.
+    let stand = world.player(0).pos;
+    let fan = world.set_down(Item::Fan, vec3(stand.x - 20.0, stand.y, 0.0)).expect("there is room");
+    let pack = world.set_down(Item::Boxes, vec3(stand.x - 80.0, stand.y, 0.0)).expect("there is room");
+    fly(&mut world, 5, |_| Input::NONE);
+    let blown = |world: &mut World, frames: u32| {
+        let body = |world: &World| world.physics.body(pack).expect("it stands").pos;
+        world.physics.place(pack, vec3(stand.x - 80.0, stand.y, 6.1), Turn3::NONE);
+        world.physics.set_velocity(pack, Vec3::ZERO);
+        let from = body(world);
+        fly(world, frames, |_| Input::NONE);
+        (body(world) - from).ground().length()
+    };
+    assert_eq!(world.fan_near(0), Some(fan));
+    assert!(blown(&mut world, 30) > 5.0, "on no channel it blows");
+    let events = fly(&mut world, 1, |_| B);
+    assert!(has(&events, |event| *event == Event::Channel { seat: 0, channel: 1 }), "{events:?}");
+    assert_eq!(world.name(fan), "FAN CH1");
+    assert!(blown(&mut world, 30) < 1.0, "on a channel it is still");
+    assert_eq!(world.next_channel(0), Some(1));
+    let events = fly(&mut world, 1, |_| Input::NONE.holding(DETONATE));
+    assert!(has(&events, |event| *event == Event::Detonated { seat: 0, channel: 1 }));
+    assert!(blown(&mut world, 30) > 5.0, "the click starts it");
+    assert_eq!(world.next_channel(0), None, "it has had its click");
+    // Past the last channel it blows on its own again.
+    for _ in 0..3 {
+        fly(&mut world, 1, |_| B);
+        fly(&mut world, 1, |_| Input::NONE);
+    }
+    assert_eq!(world.name(fan), "FAN");
+    assert!(blown(&mut world, 30) > 5.0);
+}

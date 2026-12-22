@@ -12,7 +12,7 @@ use engine::prelude::*;
 use physics::prelude::*;
 
 use crate::models::{FAN_BLADES_AT, FAN_FRAMES, spin};
-use crate::{CRATE, Event, Item, PLANE, Phase, World, player_id};
+use crate::{CRATE, Event, Good, Item, PLANE, Phase, World, player_id};
 
 /// The box a fan's body is, round its foot, its yoke and its shroud, and its
 /// middle's height over its origin on the ground.
@@ -31,6 +31,14 @@ pub fn fan_body(foot: Vec3, mass: f32) -> NewBody3 {
         .density((mass / volume).max(f32::MIN_POSITIVE))
         .friction(1.2)
         .damping(0.1, 3.0)
+}
+
+impl Good {
+    /// Whether a fan blows: it does on no channel, and on one once its click
+    /// has come.
+    pub fn blows(&self) -> bool {
+        self.channel == 0 || self.running
+    }
 }
 
 impl World {
@@ -91,7 +99,8 @@ impl World {
         if self.hangar() {
             return;
         }
-        let fans: Vec<(u32, Vec3, Vec2)> = self.fans().collect();
+        let still = |id: u32| self.goods.iter().any(|good| good.id == id && !good.blows());
+        let fans: Vec<(u32, Vec3, Vec2)> = self.fans().filter(|(id, _, _)| !still(*id)).collect();
         if fans.is_empty() {
             return;
         }
@@ -149,12 +158,15 @@ impl World {
     }
 
     /// A fan as its body stands, its blades turning.
-    pub(crate) fn draw_fan_good(&self, d: &mut DrawList, id: u32) {
+    pub(crate) fn draw_fan_good(&self, d: &mut DrawList, good: &Good) {
+        let id = good.id;
         let Some(body) = self.physics.body(id) else {
             return;
         };
         let foot = body.pos - body.turn.apply(vec3(0.0, 0.0, FAN_SIZE.z / 2.0));
-        let spin = spin(self.frame + id * 3, FAN_FRAMES);
+        // One that waits on a channel is still.
+        let frame = if good.blows() { self.frame } else { 0 };
+        let spin = spin(frame + id * 3, FAN_FRAMES);
         d.solid("fan", foot).orient(body.turn).tag("fan", id);
         d.solid("fan_blades", foot + body.turn.apply(FAN_BLADES_AT))
             .orient(body.turn * Turn3::about(vec3(1.0, 0.0, 0.0), spin))

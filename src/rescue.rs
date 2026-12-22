@@ -17,7 +17,7 @@ use crate::models::{ROTOR_AT, ROTOR_FRAMES, SLING_AT, TAIL_ROTOR_AT, spin};
 use crate::ship::Ship;
 use crate::{
     Event, FALL_Z, HULL, Member, PLAYER_HEIGHT, Plunger, SEA_LEVEL,
-    SPOTS, World, draw_line, heli_id, player_id, winch_id,
+    World, draw_line, heli_id, player_id, winch_id,
 };
 
 /// The helicopter's hook, a ball.
@@ -160,6 +160,7 @@ impl World {
             self.drop_plunger(seat);
         }
         self.free(seat, events);
+        self.crew[seat].canopy = 0;
         if self.crew[seat].limp == 0 {
             self.go_limp(seat);
         }
@@ -262,7 +263,7 @@ impl World {
         }
         let player = self.player(seat).pos;
         let tuning = &self.tuning;
-        let drop = SPOTS[seat];
+        let drop = self.ship.spots()[seat];
         let carry = tuning.heli_height;
         let climbing = hook.z < carry - ARRIVED;
         let target = match heli.lift {

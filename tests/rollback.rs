@@ -16,7 +16,9 @@
 use std::time::{Duration, Instant};
 
 use engine::prelude::*;
-use landho::{DETONATE, FIRE, SEATS, THROW, TIE, Tuning, World};
+use landho::{
+    CHUTE, DETONATE, FIRE, MATERIAL, Material, SEATS, Ship, THROW, TIE, Tuning, Upgrade, World,
+};
 use net::{DirectRelay, PacketHub, Rollback, RollbackLink};
 
 /// The window the shipped player plays a rollback match with.
@@ -64,6 +66,45 @@ fn geared() -> World {
         member.grenades = 3;
         member.ramps = 1;
     }
+    world
+}
+
+/// What player `seat` holds with the ship's upgrades and every kind of line:
+/// as [`held`], and `a` held for a while, which cranks a winch, a parachute
+/// thrown and their gun switched to the next material now and then.
+fn held_with_lines(seat: u32, frame: u64) -> Input {
+    let input = held(seat, frame);
+    let at = frame + u64::from(seat) * 17;
+    let input = Input {
+        a: at % 90 < 25,
+        ..input
+    };
+    let input = if at % 35 == 3 { input.holding(MATERIAL) } else { input };
+    let input = if at % 80 == 50 { input.holding(CHUTE) } else { input };
+    if at % 95 == 90 { input.holding(DETONATE) } else { input }
+}
+
+/// A world on `ship` whose crew has the detonator, every material and
+/// `upgrades`, and a parachute each, the turboprop on fire coming in.
+fn refitted(ship: Ship, upgrades: &[Upgrade]) -> World {
+    let turboprop = vec!["turboprop".to_string()];
+    let mut world = World::new(1, Tuning {
+        ship,
+        run: turboprop.clone(),
+        boat_run: turboprop,
+        ..Tuning::at_once()
+    });
+    world.detonator = true;
+    world.materials = vec![Material::Chain, Material::Band];
+    for upgrade in upgrades {
+        world.fit_out(*upgrade);
+    }
+    for member in &mut world.crew {
+        member.chutes = 1;
+    }
+    // Everyone by a mount, the second seat's by the next.
+    let mounts = world.ship.mounts();
+    world.physics.place(landho::PLAYER, mounts[0] + vec3(-14.0, 8.0, 10.0), Turn3::NONE);
     world
 }
 
@@ -221,6 +262,27 @@ fn a_crew_with_the_detonator_and_ramps_ends_on_one_world() {
         assert!(world.done.threw && world.done.detonated, "{players}: {:?}", world.done);
         let set = world.crew[..players as usize].iter().filter(|member| member.ramps == 0);
         assert!(set.count() > 0, "{players}: no one set a ramp down");
+    }
+}
+
+#[test]
+fn a_crew_with_upgrades_and_every_kind_of_line_ends_on_one_world() {
+    // A harpoon and foam on the carrier and a winch on the patrol boat, all
+    // of it guessed wrong and stepped again.
+    let starts = [
+        (refitted(Ship::Carrier, &[Upgrade::Foam, Upgrade::Harpoon]), 2),
+        (refitted(Ship::Patrol, &[Upgrade::Winch]), 6),
+    ];
+    for (start, players) in starts {
+        let clients = settled(&start, held_with_lines, players, 480, (2, 6), 100);
+        for client in &clients {
+            assert!(client.again > 480, "{} stepped again", client.again);
+        }
+        let world = clients[0].link.state();
+        let foam = world.ship == Ship::Patrol || world.done.foamed;
+        assert!(foam, "no one sprayed: {:?}", world.done);
+        let lined = world.crew.iter().any(|member| member.shot_with != Material::Rope);
+        assert!(lined, "no one shot anything but rope");
     }
 }
 

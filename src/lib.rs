@@ -50,13 +50,16 @@
 //! window.
 
 pub mod button;
+pub mod canopy;
 pub mod chute;
 pub mod detonator;
 pub mod fan;
 pub mod grenade;
 pub mod hangar;
 pub mod net;
+pub mod material;
 pub mod models;
+pub mod pilot;
 pub mod pole;
 pub mod ragdoll;
 pub mod ramp;
@@ -65,6 +68,7 @@ pub mod ship;
 pub mod shop;
 pub mod sound;
 pub mod supply;
+pub mod upgrade;
 
 use std::cell::Cell;
 use std::f32::consts::{PI, TAU};
@@ -80,10 +84,13 @@ pub use button::{BUTTON_AT, BUTTON_SIZE};
 pub use ragdoll::{Gait, Pose, Ragdoll};
 pub use chute::Chute;
 pub use grenade::Blast;
+pub use material::{Material, Strand};
+pub use pilot::{Radio, Remark, call};
 pub use rescue::{Heli, Lift};
 pub use ship::Ship;
 pub use shop::{COMPUTER_AT, Item};
 pub use supply::{Good, Haul, PAD_AT, Supply};
+pub use upgrade::{Fittings, Upgrade};
 
 /// The canvas, which a scene wants larger than the default.
 pub const CANVAS_SIZE: (u32, u32) = (640, 360);
@@ -147,21 +154,6 @@ pub const SLING: u32 = 5;
 /// pockets, and their ids.
 pub const GOODS: u32 = 48;
 pub const GOOD_IDS: Range<u32> = 200..200 + GOODS;
-
-/// What the helicopter's pilot calls as `model` shows on the horizon, deadpan.
-pub fn call(model: &PlaneModel) -> &'static str {
-    match model.name {
-        "trainer" => "INCOMING: PROP TRAINER. A STUDENT.",
-        "fighter" => "INCOMING: PROP FIGHTER. IN A HURRY.",
-        "spitfire" => "INCOMING: SPITFIRE. TERRIBLY SORRY.",
-        "turboprop" => "INCOMING: REGIONAL TURBOPROP. ROUTINE.",
-        "cargo" => "INCOMING: CARGO PLANE. FULLY LOADED.",
-        "bomber" => "INCOMING: BOMBER. ALL HANDS.",
-        "airliner" => "INCOMING: AIRLINER. RUNNING LATE.",
-        "jumbo" => "INCOMING: JUMBO JET. GOOD LUCK.",
-        _ => "INCOMING: BIPLANE. ROUTINE.",
-    }
-}
 
 /// The rings set in the deck along each side and across the stern, which
 /// lines are tied to: a plunger that meets one clips on and never pops off,
@@ -373,6 +365,10 @@ pub const START_TILT: f32 = 0.1;
 /// The head, which the camera turns about, above the capsule's middle.
 pub const EYE: f32 = 8.0;
 
+/// The share of a mounted line's pull across the way the plane points that
+/// its wheels do not take.
+const WHEELS_GIVE: f32 = 0.15;
+
 /// The wings scraping the deck when the plane tips.
 pub const WING_FRICTION: f32 = 0.5;
 
@@ -427,6 +423,8 @@ pub const THROW: Act = Act::of(<World as Game>::ACTIONS, "throw");
 pub const CHUTE: Act = Act::of(<World as Game>::ACTIONS, "chute");
 /// Clicks the detonator: the player's next channel goes off ([`detonator`]).
 pub const DETONATE: Act = Act::of(<World as Game>::ACTIONS, "detonate");
+/// Sets the gun to the next material the crew has ([`material`]).
+pub const MATERIAL: Act = Act::of(<World as Game>::ACTIONS, "material");
 
 /// The numbers a person tunes while watching. `tuning.toml` is the only place
 /// the values live. The frictions and the plane's mass are read as a body is
@@ -438,6 +436,14 @@ pub struct Tuning {
     pub start: String,
     pub run: Vec<String>,
     pub big_run: Vec<String>,
+    /// The planes a run on the patrol boat flies, and how many times what
+    /// each pays on the carrier it pays there.
+    pub boat_run: Vec<String>,
+    pub boat_pay: f32,
+    /// The ship a run begins on, `carrier` or `patrol`: the shop changes it
+    /// before a run's first round, so in a running world it is the crew's
+    /// choice and an edit to the file does not change it.
+    pub ship: Ship,
     pub gravity: f32,
     pub walk_speed: f32,
     pub walk_strength: f32,
@@ -575,15 +581,53 @@ pub struct Tuning {
     pub ramp_slow: f32,
     pub ramp_hit: f32,
     pub ramp_reach: f32,
+    pub harpoon_price: u32,
+    pub winch_price: u32,
+    pub foam_price: u32,
+    pub mount_reach: f32,
+    pub harpoon_speed: f32,
+    pub harpoon_range: f32,
+    pub harpoon_reload: u32,
+    pub harpoon_brake: f32,
+    pub harpoon_payout: f32,
+    pub harpoon_hit: f32,
+    pub winch_brake: f32,
+    pub winch_crank: f32,
+    pub winch_wind: f32,
+    pub winch_payout: f32,
+    pub foam_tank: u32,
+    pub foam_range: f32,
+    pub foam_brake: f32,
+    pub slip_speed: f32,
+    pub save_lift: f32,
+    pub save_fall: f32,
+    pub save_glide: f32,
+    pub save_brake: f32,
+    pub chain_price: u32,
+    pub band_price: u32,
+    pub rope_holds: f32,
+    pub rope_wears: f32,
+    pub chain_holds: f32,
+    pub chain_brake: f32,
+    pub chain_payout: f32,
+    pub band_stretch: f32,
+    pub band_pull: f32,
+    pub band_brake: f32,
+    pub band_payout: f32,
     pub biplane: PlaneTuning,
     pub trainer: PlaneTuning,
     pub fighter: PlaneTuning,
-    pub spitfire: PlaneTuning,
+    pub interceptor: PlaneTuning,
     pub turboprop: PlaneTuning,
     pub cargo: PlaneTuning,
     pub bomber: PlaneTuning,
     pub airliner: PlaneTuning,
     pub jumbo: PlaneTuning,
+    pub pusher: PlaneTuning,
+    pub hopper: PlaneTuning,
+    pub triplane: PlaneTuning,
+    pub racer: PlaneTuning,
+    pub heavy: PlaneTuning,
 }
 
 /// The numbers of one kind of plane, a table of `tuning.toml` named for its
@@ -597,6 +641,13 @@ pub struct PlaneTuning {
     pub speed: f32,
     /// What it pays caught with no damage.
     pub value: u32,
+    /// The damage, of 1, that fire does it each second of the catch, for one
+    /// that comes in burning ([`pilot`]).
+    #[serde(default)]
+    pub burns: f32,
+    /// The chance that its hook, bent, misses a wire it rolls over.
+    #[serde(default)]
+    pub hook_slip: f32,
 }
 
 impl Default for Tuning {
@@ -631,6 +682,10 @@ impl Tuning {
                 let index = (round.max(1) as usize - 1).min(self.run.len().saturating_sub(1));
                 self.run.get(index).map_or("biplane", String::as_str)
             }
+            Ship::Patrol => {
+                let index = (round.max(1) as usize - 1).min(self.boat_run.len().saturating_sub(1));
+                self.boat_run.get(index).map_or("biplane", String::as_str)
+            }
             Ship::Supercarrier => {
                 let past = round as usize - self.run.len() - 1;
                 let index = past.min(self.big_run.len().saturating_sub(1));
@@ -646,9 +701,12 @@ impl Tuning {
 
     /// The ship round `round` is on: the carrier for every plane of `run`,
     /// and the supercarrier after them, if `big_run` names any planes, and
-    /// the carrier again for every round past `run` if it names none.
+    /// the carrier again for every round past `run` if it names none. A run
+    /// on the patrol boat stays on it.
     pub fn ship_of(&self, round: u32) -> Ship {
-        if self.big_run.is_empty() || round as usize <= self.run.len() {
+        if self.ship == Ship::Patrol {
+            Ship::Patrol
+        } else if self.big_run.is_empty() || round as usize <= self.run.len() {
             Ship::Carrier
         } else {
             Ship::Supercarrier
@@ -661,12 +719,17 @@ impl Tuning {
         match name {
             "trainer" => &self.trainer,
             "fighter" => &self.fighter,
-            "spitfire" => &self.spitfire,
+            "interceptor" => &self.interceptor,
             "turboprop" => &self.turboprop,
             "cargo" => &self.cargo,
             "bomber" => &self.bomber,
             "airliner" => &self.airliner,
             "jumbo" => &self.jumbo,
+            "pusher" => &self.pusher,
+            "hopper" => &self.hopper,
+            "triplane" => &self.triplane,
+            "racer" => &self.racer,
+            "heavy" => &self.heavy,
             _ => &self.biplane,
         }
     }
@@ -755,6 +818,17 @@ pub struct Wire {
     /// longer than a wire and is used once ([`net`]).
     #[serde(default)]
     pub net: bool,
+    /// The upgrade on a mount that holds the plane by it, a harpoon or a
+    /// winch, whose one line runs from the mount alone ([`upgrade`]).
+    #[serde(default)]
+    pub mount: Option<Upgrade>,
+    /// Whether it holds the plane fast, by a hook or a barb, rather than by
+    /// a plunger's suction, which slips when it pulls too hard.
+    #[serde(default = "fast")]
+    pub fast: bool,
+    /// What it is made of ([`material`]).
+    #[serde(default)]
+    pub material: Material,
     /// Its length as it was tied, and as it has paid out to now: from each
     /// ring to the hook, the two together.
     pub rest: f32,
@@ -763,7 +837,37 @@ pub struct Wire {
     pub pull: f32,
 }
 
+fn fast() -> bool {
+    true
+}
+
 impl Wire {
+    /// The line from the upgrade `mount` at `from`, body `id`, to the place
+    /// `grip` on the plane, `length` away, held fast there or by suction.
+    pub(crate) fn from_mount(
+        mount: Upgrade,
+        id: u32,
+        from: Vec3,
+        grip: Vec3,
+        length: f32,
+        fast: bool,
+    ) -> Wire {
+        Wire {
+            rings: (id, id),
+            from,
+            to: from,
+            grip,
+            barricade: false,
+            net: false,
+            mount: Some(mount),
+            fast,
+            material: Material::Rope,
+            rest: length,
+            length,
+            pull: 0.0,
+        }
+    }
+
     /// How much it has paid out.
     pub fn paid(&self) -> f32 {
         (self.length - self.rest).max(0.0)
@@ -829,6 +933,20 @@ pub struct Done {
     pub detonated: bool,
     #[serde(default)]
     pub ramped: bool,
+    #[serde(default)]
+    pub harpooned: bool,
+    #[serde(default)]
+    pub foamed: bool,
+    #[serde(default)]
+    pub slipped: bool,
+    #[serde(default)]
+    pub saved: bool,
+    #[serde(default)]
+    pub fire_out: bool,
+    #[serde(default)]
+    pub hook_slipped: bool,
+    #[serde(default)]
+    pub snapped: bool,
 }
 
 /// A fact the game emits during a step, with the seat of the player it is
@@ -949,6 +1067,35 @@ pub enum Event {
     /// The plane met a set ramp from its side or its high end and knocked it
     /// loose.
     RampKnocked,
+    /// A player put `upgrade`, or nothing, on mount `slot` of the ship.
+    Fitted { seat: u32, slot: u32, upgrade: Option<Upgrade> },
+    /// A player shot the mounted harpoon.
+    HarpoonShot { seat: u32 },
+    /// Its spear stuck in the plane.
+    Harpooned { seat: u32 },
+    /// Its spear met something else or nothing, and is wound back.
+    HarpoonMissed { seat: u32 },
+    /// The winch's drum took up a line tied to the plane.
+    OnTheDrum,
+    /// A player began to spray foam.
+    Foaming { seat: u32 },
+    /// A player ran through foam and slipped.
+    Slipped { seat: u32 },
+    /// A player in the air opened a parachute over themselves.
+    Bailed { seat: u32 },
+    /// They came down under it on their feet.
+    Saved { seat: u32 },
+    /// The plane's bent hook missed the wire between posts `from` and `to`,
+    /// which lies there still.
+    HookSlipped { from: u32, to: u32 },
+    /// The fire on the plane is out.
+    FireOut,
+    /// A player set their gun to `material`.
+    Switched { seat: u32, material: Material },
+    /// A rope pulled too hard has begun to fray.
+    Frayed,
+    /// A line of `material` snapped.
+    Snapped { material: Material },
     /// The plane is still on the deck, and paid.
     Caught { damage: f32, paid: u32 },
     /// The plane left the deck.
@@ -1029,6 +1176,18 @@ pub struct Member {
     /// The helicopter that fetches them from the sea, from their fall until
     /// it has flown off again ([`rescue`]).
     pub heli: Option<Heli>,
+    /// The frames their own parachute has been open over them, from 1, or 0
+    /// for none ([`canopy`]).
+    #[serde(default)]
+    pub canopy: u32,
+    /// What their gun is set to, and what the line that is out was shot as
+    /// ([`material`]).
+    #[serde(default)]
+    pub material: Material,
+    #[serde(default)]
+    pub shot_with: Material,
+    #[serde(default)]
+    pub held_material: bool,
     /// The limp player's limbs, as drawn. They only decorate: no part of the
     /// state.
     #[serde(skip)]
@@ -1073,6 +1232,10 @@ impl Member {
             limp_at: 0,
             player_vel: Vec3::ZERO,
             heli: None,
+            canopy: 0,
+            material: Material::Rope,
+            shot_with: Material::Rope,
+            held_material: false,
             ragdoll: Decor::new(),
             gait: Decor::new(),
         }
@@ -1096,6 +1259,12 @@ pub struct World {
     /// each joint's id and the steps in a row it has, in the order they are
     /// read: a tie across by its place in `ties`, then each seat's plunger.
     pub strain: Vec<(u32, u32)>,
+    /// What the crew's lines are made of but new rope, by their joints, and
+    /// what the crew has bought to make them of ([`material`]).
+    #[serde(default)]
+    pub strands: Vec<Strand>,
+    #[serde(default)]
+    pub materials: Vec<Material>,
     pub phase: Phase,
     /// Steps since the phase began.
     pub phase_frames: u32,
@@ -1117,6 +1286,16 @@ pub struct World {
     /// ([`detonator`]).
     #[serde(default)]
     pub detonator: bool,
+    /// The ship's upgrades the crew owns and what stands on its mounts
+    /// ([`upgrade`]).
+    #[serde(default)]
+    pub fittings: Fittings,
+    /// Whether the round's plane is on fire, and what its pilot has said
+    /// ([`pilot`]).
+    #[serde(default)]
+    pub burning: bool,
+    #[serde(default)]
+    pub radio: Radio,
     /// The round, from 1, what the run has been paid, and the planes it lost.
     pub round: u32,
     pub money: u32,
@@ -1340,11 +1519,12 @@ impl World {
         }
         World::build_ship(&mut self.physics, &self.tuning, ship, self.rows);
         self.ship = ship;
+        self.move_fittings(events);
         for seat in self.seats().collect::<Vec<_>>() {
             if self.crew[seat].rescuing() {
                 continue;
             }
-            self.physics.place(player_id(seat), SPOTS[seat], Turn3::NONE);
+            self.physics.place(player_id(seat), ship.spots()[seat], Turn3::NONE);
             self.physics.set_velocity(player_id(seat), Vec3::ZERO);
         }
         events.push(Event::Moved { ship });
@@ -1437,14 +1617,23 @@ impl World {
     /// is, and the rest by [`World::name_of`].
     pub fn name(&self, id: u32) -> &'static str {
         match self.goods.iter().find(|good| good.id == id) {
-            // A grenade that waits on a channel says which.
-            Some(good) if good.channel > 0 => match good.channel {
+            // A thing that waits on a channel says which.
+            Some(good) if good.channel > 0 && good.item == Item::Fan => match good.channel {
+                1 => "FAN CH1",
+                2 => "FAN CH2",
+                _ => "FAN CH3",
+            },
+            Some(good) if good.channel > 0 && good.item == Item::Grenade => match good.channel {
                 1 => "GRENADE CH1",
                 2 => "GRENADE CH2",
                 _ => "GRENADE CH3",
             },
             Some(good) => good.item.short(),
-            None => World::name_of(id),
+            None if self.is_mast(id) => "MAST",
+            None => match upgrade::mount_of(id).and_then(|slot| self.on_mount(slot)) {
+                Some(upgrade) => upgrade.name(),
+                None => World::name_of(id),
+            },
         }
     }
 
@@ -1510,7 +1699,7 @@ impl World {
     pub fn head(&self, seat: usize) -> Vec3 {
         let body = match self.physics.body(player_id(seat)) {
             Some(player) => player.pos,
-            None => SPOTS[seat],
+            None => self.ship.spots()[seat],
         };
         body + vec3(0.0, 0.0, EYE)
     }
@@ -1626,10 +1815,17 @@ impl World {
         if member.limp > 0 {
             return;
         }
+        // Beside a harpoon or a foam cannon in a round, `fire` is its.
+        if let Some(upgrade) = self.mans(seat) {
+            self.man(seat, upgrade, (fire, click), events);
+            return;
+        }
+        let member = &self.crew[seat];
         let who = seat as u32;
         match member.plunger {
             Plunger::Held if click => {
                 self.launch(seat, plunger_id(seat));
+                self.crew[seat].shot_with = self.crew[seat].material;
                 self.crew[seat].plunger = Plunger::Flying { since: self.frame };
                 self.done.shot = true;
                 events.push(Event::Shot { seat: who });
@@ -1647,6 +1843,9 @@ impl World {
                 let since = self.frame;
                 self.crew[seat].plunger = Plunger::Crossing { to, length, since };
                 events.push(Event::ShotAcross { seat: who });
+            }
+            Plunger::Stuck { .. } if fire && self.crew[seat].shot_with == Material::Band => {
+                self.reel_band(seat);
             }
             Plunger::Stuck { to, length } if fire => self.reel(seat, to, length),
             _ => {}
@@ -1812,7 +2011,15 @@ impl World {
     /// other is held by the plunger's suction alone, but for the plane's
     /// hook ([`World::on_the_hook`]).
     pub fn holds(&self, id: Option<u32>) -> bool {
-        id.is_none_or(|id| is_ring(id) || self.is_anchor(id) || self.is_pole(id))
+        id.is_none_or(|id| {
+            self.is_mast(id)
+                || is_ring(id) || self.is_anchor(id) || self.is_pole(id) || self.is_winch(id)
+        })
+    }
+
+    /// Whether body `id` is the patrol boat's mast.
+    pub fn is_mast(&self, id: u32) -> bool {
+        id == ISLAND && self.ship == Ship::Patrol
     }
 
     /// Whether a line's end at `at` on body `id` holds: on a ring, an
@@ -1903,7 +2110,8 @@ impl World {
             Some(hook) if is_plane(other) && self.on_the_hook(at) => hook,
             _ => at,
         };
-        let length = ((at - anchor).length() + self.tuning.plunger_slack).max(1.0);
+        let material = self.crew[seat].shot_with;
+        let (length, rest) = self.cut_to(material, (at - anchor).length().max(1.0));
         if self.ties.len() >= TIES as usize {
             let oldest = self.ties.remove(0);
             self.physics.unjoin(oldest);
@@ -1915,6 +2123,7 @@ impl World {
             return false;
         }
         self.ties.push(id);
+        self.set_strand(Strand { id, material, rest, wear: 0.0 });
         self.cable = self.cable.saturating_sub(1);
         self.drop_plunger(seat);
         self.done.tied_across = true;
@@ -1985,8 +2194,10 @@ impl World {
         if !self.physics.join(plunger_stick_id(seat), weld) {
             return false;
         }
-        let length = (at - self.player(seat).pos).length() + self.tuning.plunger_slack;
+        let material = self.crew[seat].shot_with;
+        let (length, rest) = self.cut_to(material, (at - self.player(seat).pos).length());
         self.line_plunger(seat, to, length);
+        self.set_strand(Strand { id: plunger_line_id(seat), material, rest, wear: 0.0 });
         self.done.stuck = true;
         events.push(Event::Stuck {
             seat: seat as u32,
@@ -2095,13 +2306,14 @@ impl World {
     }
 
     /// Seat `seat`'s player on their feet at `pos`, still.
-    fn stand(&mut self, seat: usize, pos: Vec3) {
+    pub(crate) fn stand(&mut self, seat: usize, pos: Vec3) {
         let id = player_id(seat);
         self.physics.place(id, pos, Turn3::NONE);
         self.physics.set_velocity(id, Vec3::ZERO);
         self.physics.set_spin(id, Vec3::ZERO);
         self.physics.set_upright(id, true);
         self.crew[seat].limp = 0;
+        self.crew[seat].canopy = 0;
         self.crew[seat].over = 0;
         self.crew[seat].towed = 0;
     }
@@ -2214,6 +2426,10 @@ impl World {
         if self.crew[seat].rescuing() {
             return;
         }
+        if self.crew[seat].canopy > 0 {
+            // Under a canopy they stand once they are down ([`canopy`]).
+            return;
+        }
         if self.crew[seat].limp > 0 {
             // One flung through the air, or off the deck's edge, comes down
             // before they stand: no one stands on nothing.
@@ -2273,7 +2489,7 @@ impl World {
         let id = player_id(seat);
         self.physics.remove(id);
         self.remove_heli(seat);
-        self.physics.add(id, new_player(&self.tuning, SPOTS[seat]));
+        self.physics.add(id, new_player(&self.tuning, self.ship.spots()[seat]));
         self.crew[seat] = Member {
             here: true,
             held_a: input.a,
@@ -2443,7 +2659,9 @@ impl World {
             let Some((grip, barricade)) = by_hook.or_else(by_nose) else {
                 continue;
             };
+            let Strand { material, rest, .. } = self.strand(tie.id);
             let rest = match tie.kind {
+                _ if material == Material::Band => rest,
                 JointKind3::Rope { length } => length,
                 _ => (tie.to - tie.from).length(),
             };
@@ -2456,6 +2674,9 @@ impl World {
                 grip,
                 barricade,
                 net: false,
+                mount: None,
+                fast: true,
+                material,
                 rest,
                 length: rest.max(need),
                 pull: 0.0,
@@ -2486,6 +2707,9 @@ impl World {
                 grip: nose_local,
                 barricade: true,
                 net: true,
+                mount: None,
+                fast: true,
+                material: Material::Rope,
                 rest,
                 length: rest.max(need),
                 pull: 0.0,
@@ -2498,6 +2722,11 @@ impl World {
             self.nets.remove(index);
         }
         for (id, wire) in snagged {
+            if !wire.barricade && self.hook_slips() {
+                self.done.hook_slipped = true;
+                events.push(Event::HookSlipped { from: wire.rings.0, to: wire.rings.1 });
+                continue;
+            }
             self.physics.unjoin(id);
             self.ties.retain(|tie| *tie != id);
             self.wires.push(wire);
@@ -2540,6 +2769,16 @@ impl World {
         let net_brake = self.tuning.net_brake * self.weight() * crew;
         let (soft, payout) = (self.tuning.wire_soft.max(1.0), self.tuning.wire_payout);
         let net_payout = self.tuning.net_payout;
+        // The harpoon's line and the winch's, each from its mount alone; the
+        // winch's harder while someone cranks it, and winding in.
+        let cranked = (self.seats()).any(|seat| self.cranks(seat));
+        let each = self.weight() * crew;
+        let harpoon = (self.tuning.harpoon_brake * each, self.tuning.harpoon_payout, 0.0);
+        let crank = if cranked { self.tuning.winch_crank } else { 1.0 };
+        let wind = if cranked { self.tuning.winch_wind } else { 0.0 };
+        let winch = (self.tuning.winch_brake * each * crank, self.tuning.winch_payout, wind);
+        // What a plunger's suction holds, for a winch's line not on the hook.
+        let suction = self.tuning.plunger_hold * self.weight() * 0.95;
         // A net spreads its pull over the whole airframe, so it pulls no
         // harder than the plane takes without strain.
         let net_most = self.plane_mass().unwrap_or(0.0) * self.tuning.gravity * self.tuning.airframe * 0.9;
@@ -2554,26 +2793,78 @@ impl World {
                 plane.spin.x * arm.y - plane.spin.y * arm.x,
             );
             let going = plane.vel + spun;
+            if let Some(mount) = wire.mount {
+                let (brake, payout, wind) = match mount {
+                    Upgrade::Harpoon => harpoon,
+                    _ => winch,
+                };
+                let line = held - wire.from;
+                let far = line.length().max(0.01);
+                wire.pull = 0.0;
+                if far < wire.length - 0.5 && wind <= 0.0 {
+                    continue;
+                }
+                wire.length = if wind > 0.0 { far } else { wire.length.max(far) };
+                if wire.paid() > payout {
+                    parted.push(index);
+                    continue;
+                }
+                let away = line * (1.0 / far);
+                // Wound in to near the drum, it is only held.
+                let wind = if far > 60.0 { wind } else { 0.0 };
+                let rate = going.dot(away) + wind;
+                if rate <= 0.0 {
+                    continue;
+                }
+                // The drum slips before it tips a light plane over.
+                let pull = brake.min(net_most * 0.6) * (rate / soft).min(1.0);
+                wire.pull = if wire.fast { pull } else { pull.min(suction) };
+                // The mount is off to a side: the plane's wheels, which roll
+                // only the way it points, take most of the pull aside, or a
+                // light one would be hauled over the edge.
+                let nose = plane.turn.apply(vec3(1.0, 0.0, 0.0));
+                let force = away * -wire.pull;
+                let rolling = nose * force.dot(nose);
+                forces.push((rolling + (force - rolling) * WHEELS_GIVE, held));
+                continue;
+            }
             let (a, b) = (held - wire.from, held - wire.to);
             let need = a.length() + b.length();
             wire.pull = 0.0;
             if need < wire.length - 0.5 {
                 continue;
             }
-            wire.length = wire.length.max(need);
-            let (brake, payout) = if wire.net { (net_brake, net_payout) } else { (brake, payout) };
+            // A band draws in again as the plane comes back; the rest has paid
+            // out what it has.
+            let band = wire.material == Material::Band;
+            wire.length = if band { need.max(wire.rest) } else { wire.length.max(need) };
+            let (brake, payout) = match wire.material {
+                _ if wire.net => (net_brake, net_payout),
+                Material::Rope => (brake, payout),
+                Material::Chain => (brake * self.tuning.chain_brake, payout * self.tuning.chain_payout),
+                Material::Band => (brake * self.tuning.band_brake, payout * self.tuning.band_payout),
+            };
             if wire.paid() > payout {
                 parted.push(index);
                 continue;
             }
             let away = a * (1.0 / a.length().max(0.01)) + b * (1.0 / b.length().max(0.01));
             let rate = going.dot(away);
-            if rate <= 0.0 {
+            if rate <= 0.0 && !band {
                 continue;
             }
-            let pull = brake * (rate / soft).min(1.0);
+            // A band pulls by how far it is stretched, whichever way the
+            // plane goes, a little less as it lets go.
+            let pull = if band {
+                let share = (need - wire.rest).max(0.0) / payout.max(1.0);
+                brake * share * if rate > 0.0 { 1.0 } else { 0.95 }
+            } else {
+                brake * (rate / soft).min(1.0)
+            };
             let mut force = away * -pull;
-            if wire.net && force.length() > net_most {
+            // A band is let throw a light plane harder than that.
+            let net_most = if band { net_most * 1.8 } else { net_most };
+            if (wire.net || band) && force.length() > net_most {
                 force = force * (net_most / force.length());
             }
             wire.pull = force.length();
@@ -2584,6 +2875,14 @@ impl World {
         }
         for index in parted.into_iter().rev() {
             let wire = self.wires.remove(index);
+            if wire.mount == Some(Upgrade::Harpoon) {
+                self.fittings.reload = self.tuning.harpoon_reload;
+            }
+            if wire.material != Material::Rope {
+                self.done.snapped = true;
+                events.push(Event::Snapped { material: wire.material });
+                self.whip(wire.from, wire.to, events);
+            }
             self.done.parted = true;
             events.push(Event::Parted {
                 from: wire.rings.0,
@@ -2672,7 +2971,8 @@ impl World {
         if self.still >= tuning.stop_frames || (on_deck && self.phase_frames >= tuning.catch_frames)
         {
             let share = 1.0 - self.damage;
-            let paid = (tuning.plane(self.round).1.value as f32 * share).round() as u32;
+            let pay = if self.ship == Ship::Patrol { tuning.boat_pay } else { 1.0 };
+            let paid = (tuning.plane(self.round).1.value as f32 * share * pay).round() as u32;
             self.money += paid;
             self.done.caught = true;
             self.outcome = Some(Outcome {
@@ -2701,6 +3001,7 @@ impl World {
             self.crew[seat].tied = false;
         }
         self.cut_ties();
+        self.clear_round();
         // A parachute is used once: every one stuck on is gone.
         self.chutes.clear();
         self.outcome = None;
@@ -2711,6 +3012,8 @@ impl World {
             self.cable = self.tuning.start_cable;
             self.set_rows(self.tuning.start_rows);
             self.detonator = false;
+            self.clear_materials();
+            self.clear_fittings(events);
             self.lost = 0;
             self.clear_supplies(events);
         } else {
@@ -2735,6 +3038,10 @@ impl World {
             for member in &mut self.crew {
                 member.called = 0;
             }
+            // A fan on a channel waits for its click again.
+            for good in &mut self.goods {
+                good.running = false;
+            }
         }
     }
 
@@ -2753,6 +3060,7 @@ impl World {
                     let size = model.size;
                     self.physics.add(PLANE, NewBody3::moving(Shape3::Box { size }, at));
                     self.physics.add(WINGS, NewBody3::moving(wings_shape(&model), at));
+                    self.brief();
                     self.enter(Phase::Approach);
                     events.push(Event::Incoming { round: self.round });
                 }
@@ -2825,9 +3133,12 @@ impl World {
                 "ROUND {} NEXT: SHOP OR PRESS THE BUTTON",
                 self.round
             )),
+            (Phase::Waiting, _) if self.ship == Ship::Patrol => {
+                Some("PRESS THE BUTTON BY THE MAST".to_string())
+            }
             (Phase::Waiting, _) => Some("PRESS THE BUTTON BY THE ISLAND".to_string()),
             (Phase::Prep, _) => Some(format!("ROUND {}. STAND BY.", self.round)),
-            (Phase::Approach, _) => Some(call(&self.flying().0).to_string()),
+            (Phase::Approach | Phase::Catch, _) => self.pilot_says().map(str::to_string),
             (Phase::Results, Some(outcome)) if outcome.caught => Some(format!(
                 "CAUGHT. DAMAGE {}%. PAID ${}",
                 (outcome.damage * 100.0).round() as u32,
@@ -2901,6 +3212,12 @@ impl World {
                 Hint::key(buttons::B, "close"),
             ]);
         }
+        if member.canopy > 0 {
+            return BAR.fit(vec![Hint::note("arrows glide")]);
+        }
+        if self.can_bail(seat) {
+            return BAR.fit(vec![Hint::key("{chute}", "OPEN YOUR CHUTE")]);
+        }
         if member.tied {
             hints.push(Hint::key(buttons::A, "let go"));
         } else if self.wants_shop(seat) {
@@ -2911,8 +3228,15 @@ impl World {
             hints.push(Hint::key(buttons::A, "start the run"));
         } else if self.can_tie(seat) {
             hints.push(Hint::key(buttons::A, "tie the rope"));
+        } else if self.can_fit(seat).is_some() {
+            hints.push(Hint::key(buttons::A, "change the mount"));
+        } else if let Some(hint) = self.mount_hint(seat) {
+            hints.push(hint);
         } else if self.fan_near(seat).is_some() {
             hints.push(Hint::key(buttons::A, "turn the fan"));
+            if self.can_wire_fan(seat) {
+                hints.push(Hint::key(buttons::B, "set its channel"));
+            }
         } else if self.channel_near(seat).is_some() {
             hints.push(Hint::key(buttons::A, "set its channel"));
         } else if member.nets > 0 && self.pole_near(seat).is_some_and(|pole| member.net_end != Some(pole)) {
@@ -2927,13 +3251,15 @@ impl World {
         } else if self.ramp_spot(seat).is_some() {
             hints.push(Hint::key(buttons::A, "set the ramp down"));
         } else if self.phase == Phase::Waiting && !self.hangar() {
-            hints.push(Hint::note("button by the island starts"));
+            let by = if self.ship == Ship::Patrol { "button by the mast starts" } else { "button by the island starts" };
+            hints.push(Hint::note(by));
         } else if self.hook_near(seat) {
             let what = if self.flying().0.hooked { "get by the hook to tie" } else { "get by the tail to tie" };
             hints.push(Hint::note(what));
         }
         if member.limp == 0 {
             match member.plunger {
+                Plunger::Held if self.mans(seat).is_some() => {}
                 Plunger::Held => hints.push(Hint::key("{fire}", "shoot")),
                 Plunger::Flying { .. } | Plunger::Crossing { .. } => {}
                 Plunger::Stuck { .. } => {
@@ -2945,6 +3271,9 @@ impl World {
                         hints.push(Hint::note("no cable to tie across"));
                     }
                 }
+            }
+            if member.plunger == Plunger::Held && self.stock().count() > 1 {
+                hints.push(Hint::key("{material}", "line"));
             }
             if member.grenades > 0 {
                 hints.push(Hint::key("{throw}", "throw"));
@@ -3031,7 +3360,10 @@ impl World {
         let (center, size) = ship.deck_box();
         d.block(center, size, STEEL).tag("deck", DECK);
         let radar = models::spin(self.frame, models::RADAR_FRAMES);
-        models::draw_island(d, ship.island_box().0, radar, ISLAND);
+        match ship {
+            Ship::Patrol => models::draw_mast(d, ship.island_box().0, radar, ISLAND),
+            _ => models::draw_island(d, ship.island_box().0, radar, ISLAND),
+        }
         // The paint: dashes down the middle and a line along each side.
         let dashes = ((ship.length() - 80.0) / 80.0) as u32;
         for dash in 0..dashes {
@@ -3065,6 +3397,7 @@ impl World {
                 0.0
             };
             models::draw_plane(d, &self.flying().0, plane.pos, plane.turn, spin, PLANE);
+            self.draw_fire(d);
         }
         if self.hangar() {
             hangar::draw(d, self.frame);
@@ -3091,18 +3424,18 @@ impl World {
                 }
             }
             if let Some(line) = line {
-                draw_line(d, line.from, line.to, "plunger_line", line.id);
+                self.draw_strand(d, line, "plunger_line");
             }
         }
         // Each line tied across, a plunger at each end facing what it holds,
         // and none at an end clipped onto a ring, an anchor or the hook. One
         // from ring to ring is an arresting wire, a dark steel cable.
         for tie in self.tie_lines() {
-            if self.is_wire(tie) {
+            if self.is_wire(tie) && self.strand(tie.id).material == Material::Rope {
                 draw_cable(d, tie.from, tie.to, "tie", tie.id);
                 continue;
             }
-            draw_line(d, tie.from, tie.to, "tie", tie.id);
+            self.draw_strand(d, tie, "tie");
             let along = tie.to - tie.from;
             if !self.holds_at(Some(tie.a), tie.from) {
                 models::draw_plunger(d, tie.from, along * -1.0, "tie", tie.id);
@@ -3116,7 +3449,9 @@ impl World {
         for (index, wire) in self.wires.iter().enumerate() {
             if let Some(held) = self.grip(wire) {
                 let id = index as u32 * 8;
-                if wire.net {
+                if wire.mount.is_some() {
+                    draw_cable(d, wire.from, held, "wire", id);
+                } else if wire.net {
                     // A net wrapped round the nose: rope from low and high
                     // on each pole.
                     let half = vec3(0.0, 0.0, self.tuning.pole_height / 2.0 - 4.0);
@@ -3126,9 +3461,15 @@ impl World {
                     {
                         draw_line(d, post, held, "net", 1000 + id + k as u32);
                     }
-                } else {
+                } else if wire.material == Material::Rope {
                     draw_cable(d, wire.from, held, "wire", id);
                     draw_cable(d, wire.to, held, "wire", id + 1);
+                } else {
+                    let worn = wire.paid() / (self.tuning.wire_payout * self.tuning.band_payout).max(1.0);
+                    for (k, post) in [wire.from, wire.to].into_iter().enumerate() {
+                        let ends = (post, held);
+                        material::draw_material(d, ends, wire.material, worn.min(1.0), "wire", id + k as u32);
+                    }
                 }
             }
         }
@@ -3146,12 +3487,14 @@ impl World {
         }
         self.draw_button(d);
         self.draw_computer(d);
+        self.draw_mounts(d);
         self.draw_pad(d);
         self.draw_goods(d);
         self.draw_nets(d);
         self.draw_supply(d);
         self.draw_blasts(d);
         self.draw_chutes(d);
+        self.draw_canopies(d);
         self.draw_helis(d);
         d.end_scene();
     }
@@ -3205,15 +3548,21 @@ impl World {
                 ("POLES", member.poles),
                 ("NETS", member.nets),
                 ("RAMPS", member.ramps),
+                // The seconds of foam in the tank, to the player at it.
+                (
+                    "FOAM",
+                    if self.mans(seat) == Some(Upgrade::Foam) { self.fittings.tank.div_ceil(60) } else { 0 },
+                ),
                 // The channel their detonator's next click sets off.
                 ("DETONATE CH", self.next_channel(seat).unwrap_or(0)),
             ];
+            // What the gun is set to, once there is more than rope.
+            let set = (self.stock().count() > 1).then(|| format!("LINE {}", member.material.name()));
+            let counts = (pockets.into_iter())
+                .filter(|(_, count)| *count > 0)
+                .map(|(name, count)| format!("{name} {count}"));
             let mut y = 34.0;
-            for (name, count) in pockets {
-                if count == 0 {
-                    continue;
-                }
-                let line = format!("{name} {count}");
+            for line in set.into_iter().chain(counts) {
                 let width = line.len() as f32 * 8.0 * TEXT_SCALE as f32;
                 let at = vec2(CANVAS_SIZE.0 as f32 - 12.0 - width, y);
                 d.text_scaled(at, line, TEXT_SCALE, HUD_INK).tag("hud", 2);
@@ -3262,6 +3611,8 @@ impl World {
                     self.press(seat, events);
                 } else if self.crew[seat].tied || self.can_tie(seat) {
                     self.tie_or_cut(seat, events);
+                } else if self.works(seat, Upgrade::Winch) || self.refit(seat, events) {
+                    // Held, it cranks the winch; or the mount is changed.
                 } else if !self.aim_fan(seat, events)
                     && !self.set_channel(seat, events)
                     && !self.hang_net(seat, events)
@@ -3271,7 +3622,11 @@ impl World {
                     self.set_ramp(seat, events);
                 }
             }
+            if input.b && !self.crew[seat].held_b {
+                self.set_fan_channel(seat, events);
+            }
             self.gun(seat, input, events);
+            self.switch(seat, input, events);
             self.throw(seat, input, events);
             self.throw_chute(seat, input, events);
             self.detonate(seat, input, events);
@@ -3340,6 +3695,9 @@ impl Game for World {
         Action::new("detonate", "Click the detonator")
             .key(Bind::F)
             .pad(Bind::PadNorth),
+        Action::new("material", "Rope, chain or band")
+            .key(Bind::R)
+            .pad(Bind::PadWest),
     ];
 
     /// A crew of up to six (decision 7), in a rollback match through the
@@ -3384,7 +3742,7 @@ impl Game for World {
     type Event = Event;
     type Frame = DrawList;
 
-    /// The deck has no chance in it yet, so the seed changes nothing. The
+    /// The only chance on the deck is a bent hook's, from the seed. The
     /// first seat's player is on the deck from frame 0; the others come on in
     /// the first step, if they play.
     fn new(seed: u64, tuning: Tuning) -> Self {
@@ -3421,6 +3779,11 @@ impl Game for World {
             ship: Ship::Carrier,
             rows: start_rows,
             detonator: false,
+            fittings: Fittings::default(),
+            strands: Vec::new(),
+            materials: Vec::new(),
+            burning: false,
+            radio: Radio::default(),
             round: 1,
             money: 0,
             lost: 0,
@@ -3436,6 +3799,9 @@ impl Game for World {
             done: Done::default(),
         }
         .with_start_money();
+        world.clear_fittings(&mut Vec::new());
+        let ship = world.tuning.ship_of(world.round);
+        world.move_to(ship, &mut Vec::new());
         // The hangar stands on the supercarrier, which has room for the jets.
         if hangar {
             world.move_to(Ship::Supercarrier, &mut Vec::new());
@@ -3458,8 +3824,10 @@ impl Game for World {
     /// player's buttons, every walk, the physics, then what it did to each.
     fn step_players(&mut self, inputs: &[Input], events: &mut Vec<Event>) {
         self.frame += 1;
+        let first = events.len();
         self.comings_and_goings(inputs, events);
         let input = |seat: usize| inputs.get(seat).copied().unwrap_or(Input::AWAY);
+        self.fittings.spray = None;
         let seats: Vec<usize> = self.seats().collect();
         for &seat in &seats {
             self.look(seat, &input(seat));
@@ -3473,8 +3841,11 @@ impl Game for World {
         for &seat in &seats {
             self.swim(seat);
             self.swing(seat);
+            self.glide(seat, &input(seat));
         }
         self.steady_sling(events);
+        self.work_mounts(events);
+        self.stretch_bands(events);
         if self.phase == Phase::Catch {
             self.brake_wires(events);
         }
@@ -3492,12 +3863,15 @@ impl Game for World {
         let physics = &self.physics;
         self.ties.retain(|id| physics.joint(*id).is_some());
         self.pop_strained(&seats, events);
+        self.wear_lines(events);
         for &seat in &seats {
             self.knocks(seat, &hits, events);
         }
         for &seat in &seats {
             self.hold_or_fall(seat, events);
+            self.land(seat, events);
         }
+        self.tend_mounts(events);
         self.run_round(events);
         self.tend_goods(events);
         self.tend_nets();
@@ -3515,6 +3889,8 @@ impl Game for World {
         // A parachute goes with what it was stuck to.
         let physics = &self.physics;
         self.chutes.retain(|chute| physics.body(chute.to).is_some());
+        self.burn(events);
+        self.remark(events.get(first..).unwrap_or_default());
         // The decoration, last.
         for &seat in &seats {
             self.decorate(seat);
@@ -3554,7 +3930,9 @@ impl Game for World {
 
     fn set_tuning(&mut self, tuning: Tuning) {
         self.physics.set_gravity(vec3(0.0, 0.0, -tuning.gravity));
-        self.tuning = tuning;
+        // The ship is the crew's choice by now.
+        let ship = self.tuning.ship;
+        self.tuning = Tuning { ship, ..tuning };
     }
 
     /// No body's place or turn is not finite; for each seat, the body is
@@ -3610,6 +3988,8 @@ impl Game for World {
         }
         self.check_supplies()?;
         self.check_chutes()?;
+        self.check_fittings()?;
+        self.check_strands()?;
         Ok(())
     }
 
@@ -3638,6 +4018,13 @@ impl Game for World {
         goals.reach("chute_opened", self.done.chute_opened);
         goals.reach("detonated", self.done.detonated);
         goals.reach("ramped", self.done.ramped);
+        goals.reach("harpooned", self.done.harpooned);
+        goals.reach("foamed", self.done.foamed);
+        goals.reach("slipped", self.done.slipped);
+        goals.reach("saved", self.done.saved);
+        goals.reach("fire_out", self.done.fire_out);
+        goals.reach("hook_slipped", self.done.hook_slipped);
+        goals.reach("snapped", self.done.snapped);
     }
 
     /// The first seat's cell, the phase, whether its rope is tied, and
@@ -3674,7 +4061,7 @@ impl Game for World {
         let turn = rng.range_i32(-60, 61);
         let tie = if rng.range_i32(0, 3) == 0 { "a " } else { "" };
         let tilt = rng.range_i32(-40, 120);
-        let gun = match rng.range_i32(0, 10) {
+        let gun = match rng.range_i32(0, 11) {
             0 => "fire ".to_string(),
             1 => format!("fire:{} ", rng.range_i32(30, 90)),
             2 => "b ".to_string(),
@@ -3682,6 +4069,7 @@ impl Game for World {
             4 => "throw ".to_string(),
             5 => "chute ".to_string(),
             6 => "detonate ".to_string(),
+            7 => "material ".to_string(),
             _ => String::new(),
         };
         let script = format!("~{turn},{tilt}:5 {tie}{gun}{held}:{frames}");
@@ -3749,6 +4137,9 @@ impl World {
                 "seat {seat} is limp for {} frames and upright is {}",
                 member.limp, body.upright
             ));
+        }
+        if member.canopy > 0 && (member.limp == 0 || member.rescuing()) {
+            return Err(format!("seat {seat} has a canopy over them on their feet or in the sea"));
         }
         self.check_rescue(seat, member)?;
         if !member.here && (member.limp > 0 || member.tied) {

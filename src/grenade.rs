@@ -150,7 +150,10 @@ impl World {
             if good.fuse > 0 {
                 good.fuse -= 1;
                 // A parachute's is its flight, after which it lies where it
-                // is; a grenade's goes off.
+                // is, on no channel, to be taken; a grenade's goes off.
+                if good.fuse == 0 && good.item == Item::Parachute {
+                    (good.channel, good.seat) = (0, 0);
+                }
                 if good.fuse == 0 && good.item == Item::Grenade {
                     spent.push(good.id);
                 }

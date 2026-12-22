@@ -11,12 +11,26 @@ v0.3, dated today, and commits nothing. -->
 
 ## Gameplay
 
+- Five new planes on the carrier, which now flies twelve before the crew moves to the supercarrier: a pusher whose pilot lies on the wing (round 2), a monoplane with a bare frame for a tail (round 3), a triplane (round 5), a racer (round 7) and an old heavy bomber (round 11).
+- Every plane has a new look of its own: two fins on the biplane, a V for a tail on the turboprop, a second hump on the jumbo and more. The round 4 fighter in camouflage is now the interceptor, with square wingtips and new markings, and flies in round 8.
 - The detonator, $600 at the shop, once for the whole crew and the rest of the run: with it a grenade you throw has no fuse. It lies where it lands with one, two or three lights on it, its channel, and each press of F (Y on a pad) sets off your next channel in order: 1, then 2, then 3, and 1 first again each round. Three grenades thrown are on channels 1, 2 and 3; press Z (A on a pad) beside one to move it up a channel, and past 3 to none, where you can pick it up again. Your clicks set off only your own grenades, and they work even while you are flat on the deck.
 - Ramps, $350 at the shop: walk over one to carry it, press Z in the plane's path to set it down rising the way you face, and press it again beside it to lift it. A plane that rolls up one hops, lands slower and pays a little less for the jolt. Two in a row stop a biplane or a trainer on their own; bigger planes lose some speed to each. Set one backwards or sideways and the plane just knocks it flying.
+- Ship upgrades: a mounted harpoon ($2,500), a winch post ($2,000) and a foam cannon ($1,500) at the shop, each bought once for the run. A ship has fewer mounts than there are upgrades, two on the carrier, so the crew picks what to leave below: press Z beside a mount between rounds to change what stands on it.
+- The harpoon: stand by it and fire its spear into the rolling plane. It holds a plane with no hook too, and its line pays out against a brake. A miss takes three seconds to load again.
+- The winch post: tie a line across from it to the plane and it runs out round the drum. Hold Z beside it to crank, which brakes harder and winds the plane back in. Tied to anything else, it hauls that in.
+- The foam cannon: stand by it and hold fire to spray the deck, as long as the round's tank lasts. Foam slows a plane that rolls through it, puts out a fire, and sends anyone who runs through it sliding.
+- Chain ($600) and rubber band ($700) for every gun, bought once for the run. Press R (X on a pad) to switch what your line is made of at any time, mid-round too. Chain has no slack and stops a plane short, but snaps and whips whoever stands near. Band stretches, then shoots the plane back the way it came, or you along with it.
+- Rope frays: pulled too hard between two things that hold it fast, its strands stand out, and then it snaps.
+- Your own parachute saves you: thrown off your feet into the air, press C (LB on a pad) and it opens over you. Glide back to the deck with the arrows and land on your feet.
+- The detonator does more: a parachute you throw waits, packed, for its channel's click and opens then, and X beside a deck fan sets it on a channel, still until you click.
+- The turboprop comes in on fire, its damage growing until foam or a pulse grenade puts it out. The cargo plane's hook is bent and misses some of the wires it rolls over.
+- The pilots talk: each calls the plane in, and has something to say about what you do to it.
+- The patrol boat: a tiny deck with a mast that any line holds fast to, one mount and no rings. It flies the small planes and pays 1.6 times as much. Change ships at the shop, for nothing, before a run's first round.
 
 ## Interface
 
-- The shop's list is taller again, with twelve things to buy.
+- The shop's list is taller again, with eighteen things to buy.
+- The screen shows what your line is made of once there is more than rope, and the foam left while you're at the cannon.
 - The shop's list scrolls: it shows ten things at a time and moves with the row you choose, and a small arrow with a count, "2 MORE", shows when there is more above or below.
 
 ## Fixes

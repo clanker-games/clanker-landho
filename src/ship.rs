@@ -8,13 +8,19 @@
 //! as much as the deck widened there, and more rings along its longer sides.
 //! What the crew bought comes with them: it stands where it stood, which is
 //! on the larger deck too.
+//!
+//! Or a crew takes the patrol boat, at the shop before a run's first round,
+//! and the whole run is on it, for the small planes of `boat_run`, each
+//! paying `boat_pay` times what it does. Its deck is 640 by 200. It has no
+//! rings, and one mount. Its one fixed point is the mast, which stands where
+//! the island does on the others and which any line holds fast to.
 
 use std::f32::consts::PI;
 
 use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::{BUTTON_AT, COMPUTER_AT, ISLAND_BOX, PAD_AT, RING_SPOTS, RING_STERN, RING_Y};
+use crate::{BUTTON_AT, COMPUTER_AT, ISLAND_BOX, PAD_AT, RING_SPOTS, RING_STERN, RING_Y, SEATS, SPOTS};
 
 /// A ship the run is on.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -25,6 +31,8 @@ pub enum Ship {
     Carrier,
     /// The larger one a run moves on to, for the larger planes.
     Supercarrier,
+    /// The patrol boat, a tiny deck and a mast.
+    Patrol,
 }
 
 /// The first ring's body id; every ship's rings are ids from it, and no ship
@@ -38,6 +46,7 @@ impl Ship {
         match self {
             Ship::Carrier => "CARRIER",
             Ship::Supercarrier => "SUPERCARRIER",
+            Ship::Patrol => "PATROL BOAT",
         }
     }
 
@@ -46,6 +55,7 @@ impl Ship {
         match self {
             Ship::Carrier => 1200.0,
             Ship::Supercarrier => 1800.0,
+            Ship::Patrol => 640.0,
         }
     }
 
@@ -54,6 +64,7 @@ impl Ship {
         match self {
             Ship::Carrier => 320.0,
             Ship::Supercarrier => 520.0,
+            Ship::Patrol => 200.0,
         }
     }
 
@@ -83,20 +94,54 @@ impl Ship {
         )
     }
 
-    /// The island's box.
+    /// The island's box; the patrol boat's mast.
     pub fn island_box(self) -> (Vec3, Vec3) {
-        (self.out(ISLAND_BOX.0), ISLAND_BOX.1)
+        match self {
+            Ship::Patrol => (vec3(400.0, 84.0, 48.0), vec3(8.0, 8.0, 96.0)),
+            _ => (self.out(ISLAND_BOX.0), ISLAND_BOX.1),
+        }
+    }
+
+    /// Where each seat's player starts: a crew of one's place, and the others
+    /// beside the plane's path, clear of its wings.
+    pub fn spots(self) -> [Vec3; SEATS] {
+        match self {
+            Ship::Patrol => SPOTS.map(|spot| spot - vec3(260.0, 0.0, 0.0)),
+            _ => SPOTS,
+        }
     }
 
     /// Where the button, the shop's computer and the yellow square stand.
     pub fn button_at(self) -> Vec3 {
-        self.out(BUTTON_AT)
+        match self {
+            Ship::Patrol => vec3(440.0, 84.0, 0.0),
+            _ => self.out(BUTTON_AT),
+        }
     }
     pub fn computer_at(self) -> Vec3 {
-        self.out(COMPUTER_AT)
+        match self {
+            Ship::Patrol => vec3(476.0, 86.0, 0.0),
+            _ => self.out(COMPUTER_AT),
+        }
     }
     pub fn pad_at(self) -> Vec3 {
-        self.out(PAD_AT)
+        match self {
+            Ship::Patrol => vec3(560.0, 70.0, 0.0),
+            _ => self.out(PAD_AT),
+        }
+    }
+
+    /// Where the mounts for the ship's upgrades are, plates in the deck to
+    /// port of the plane's path, from the stern forward: fewer than there are
+    /// upgrades to stand on them ([`crate::upgrade`]).
+    pub fn mounts(self) -> Vec<Vec3> {
+        match self {
+            Ship::Carrier => vec![vec3(270.0, -128.0, 0.0), vec3(790.0, -128.0, 0.0)],
+            Ship::Supercarrier => {
+                vec![vec3(290.0, -226.0, 0.0), vec3(1040.0, -226.0, 0.0)]
+            }
+            Ship::Patrol => vec![vec3(110.0, -84.0, 0.0)],
+        }
     }
 
     /// The painted line along each side, its distance from the middle line.
@@ -110,6 +155,7 @@ impl Ship {
     pub fn ring_spots(self) -> Vec<Vec3> {
         match self {
             Ship::Carrier => RING_SPOTS.to_vec(),
+            Ship::Patrol => Vec::new(),
             Ship::Supercarrier => {
                 let mut spots: Vec<Vec3> = [-230.0, -170.0, -110.0, -50.0, 50.0, 110.0, 170.0, 230.0]
                     .iter()
@@ -158,6 +204,7 @@ impl Ship {
             .map(|x| rings.iter().filter(|(_, at, _)| at.x == *x).copied().collect())
             .collect();
         rows.push(rings.iter().filter(|(_, at, _)| at.x <= RING_STERN).copied().collect());
+        rows.retain(|row| !row.is_empty());
         rows
     }
 

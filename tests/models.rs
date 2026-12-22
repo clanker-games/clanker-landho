@@ -89,7 +89,7 @@ fn every_mesh_is_a_closed_solid_but_the_shadows_sheets() {
         let open = mesh.open_edges();
         assert!(open.is_empty(), "{} has open edges: {open:?}", mesh.name());
     }
-    assert_eq!((count, shadows), (41, PLANES.len()));
+    assert_eq!((count, shadows), (52, PLANES.len()));
 }
 
 #[test]

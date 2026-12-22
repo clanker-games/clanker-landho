@@ -128,12 +128,26 @@ fn every_sound_of_the_file_is_one_an_event_or_a_voice_plays() {
         Event::Caught { damage: 0.0, paid: 1000 },
         Event::Lost,
         Event::RunOver { money: 0 },
+        Event::Fitted { seat: 0, slot: 0, upgrade: None },
+        Event::HarpoonShot { seat: 0 },
+        Event::Harpooned { seat: 0 },
+        Event::HarpoonMissed { seat: 0 },
+        Event::OnTheDrum,
+        Event::Foaming { seat: 0 },
+        Event::Slipped { seat: 0 },
+        Event::Bailed { seat: 0 },
+        Event::Saved { seat: 0 },
+        Event::HookSlipped { from: 20, to: 21 },
+        Event::FireOut,
+        Event::Switched { seat: 0, material: landho::Material::Band },
+        Event::Frayed,
+        Event::Snapped { material: landho::Material::Chain },
     ];
     check_sounds::<World>(&events).unwrap_or_else(|problem| panic!("{problem:?}"));
     let mut played: Vec<&str> = (events.iter())
         .filter_map(|event| World::sound_seat(event, 0))
         .collect();
-    played.extend(["sea", "engine", "rotor", "scrape", "steps", "reel"]);
+    played.extend(["sea", "engine", "rotor", "scrape", "steps", "reel", "fire"]);
     // Each sound of the file is a table, `[name]`, or a line, `name = {`.
     let file = include_str!("../assets/sounds.toml");
     let names = file.lines().filter_map(|line| {

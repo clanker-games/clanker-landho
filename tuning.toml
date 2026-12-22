@@ -1,6 +1,9 @@
 start = "deck"           # where the game starts: "deck", the crew on the deck until someone presses the button by the island; "round", a run from its first round at once, for scripts that time a round from frame 0; or "hangar", every model stood on the deck to walk about and look at
-run = ["biplane", "trainer", "fighter", "spitfire", "turboprop", "cargo", "bomber"] # the plane each round of a run flies on the carrier, in order, each a table below
+run = ["biplane", "pusher", "hopper", "trainer", "triplane", "fighter", "racer", "interceptor", "turboprop", "cargo", "heavy", "bomber"] # the plane each round of a run flies on the carrier, in order, each a table below
 big_run = ["airliner", "jumbo"] # the planes the run flies after those, on the supercarrier, a longer and wider deck; every round past the last flies the last again. Empty, the carrier's last plane flies again on the carrier
+boat_run = ["biplane", "hopper", "trainer", "triplane", "fighter", "interceptor"] # the planes a run on the patrol boat flies, small ones, for its deck is 640 long; every round past the last flies the last again
+boat_pay = 1.6            # how many times what a plane pays on the carrier it pays on the patrol boat
+ship = "carrier"          # the ship a run begins on, "carrier" or "patrol"; the shop changes it before the first round
 gravity = 400.0           # units a second squared down; 16 units are a meter
 walk_speed = 70.0         # the speed the arrows walk the player toward, units a second
 walk_strength = 1.5       # the most the player pushes itself along by, as a share of its weight
@@ -104,6 +107,10 @@ chute_speed = 200.0       # the speed, units a second, at which it drags chute_d
 chute_least = 0.25        # the least of its drag an open parachute holds with, slowed, as a share of chute_drag, so it stops what it is on and does not leave it creeping
 chute_open = 100.0        # what a parachute is stuck to opens it by going faster than this, units a second
 chute_flight = 60         # the frames a thrown parachute sticks to what it meets; then it lies where it is, to be taken again
+save_lift = 130.0         # a player in the air who opens their own parachute goes up this fast as it fills, units a second
+save_fall = 34.0          # how fast it lets them down
+save_glide = 95.0         # how fast the arrows glide them
+save_brake = 420.0        # how hard it brakes the way they were flung and turns their glide, units a second squared
 island_hit = 0.35         # the damage, of 1, to a plane that touches the island at all: a wing or the nose crumpled on it, however slowly
 island_scrape = 0.3       # the damage each second it stays against it
 start_cable = 3           # the lengths of cable a run starts with: each line tied across, an arresting wire too, uses one up, and the round's end takes every line tied across with it
@@ -137,6 +144,35 @@ ramp_price = 350          # what a ramp costs
 ramp_slow = 0.05          # the share of its speed a plane loses to the jolt as it rolls up a set ramp, each ramp once a pass
 ramp_hit = 0.03           # the damage, of 1, of that jolt, and of knocking loose a ramp it meets from its side or its high end
 ramp_reach = 30.0         # how near a set ramp's middle a player must stand to lift it with a
+harpoon_price = 2500      # what the mounted harpoon costs: the ship's upgrades are bought once, for the run, and stand on its mounts, fewer than there are upgrades
+winch_price = 2000        # what the winch post costs
+foam_price = 1500         # what the foam cannon costs
+mount_reach = 24.0        # how near a mount a player must stand to work what is on it, or to change it with a while the deck waits
+harpoon_speed = 800.0     # how fast the harpoon's spear flies, units a second
+harpoon_range = 600.0     # how far the harpoon's aim reaches past what the reticle looks at
+harpoon_reload = 180      # the frames a spear that missed, or whose line parted, takes to load again
+harpoon_brake = 6.5       # what the harpoon's line holds the plane back with as it pays out, in players' weight for each player on the deck; an arresting wire's, its two sides together, is up to 10
+harpoon_payout = 420.0    # how far it pays out before it parts
+harpoon_hit = 0.06        # the damage, of 1, of a spear in the plane
+winch_brake = 3.5         # the same of the line round the winch's drum with no one at it
+winch_crank = 1.6         # and this many times it while a player holds a beside it
+winch_wind = 40.0         # how fast the crank winds a line in, units a second
+winch_payout = 700.0      # how far the drum pays out before its line is gone
+foam_tank = 360           # the frames of foam in the cannon's tank for a round
+foam_range = 330.0        # how far it sprays
+foam_brake = 1.2          # what foam under the whole of a plane holds it back with, in players' weight for each player on the deck
+slip_speed = 45.0         # a player who runs through foam faster than this, units a second, slips
+chain_price = 600         # what chain for every gun costs, bought once for the run
+band_price = 700          # what rubber band for every gun costs
+rope_holds = 30.0         # what a rope held fast at both ends holds without wear, in players' weight for each player on the deck
+rope_wears = 0.8          # the seconds a rope that pulls twice that takes to wear through and snap
+chain_holds = 60.0        # what a chain holds; past it, it snaps
+chain_brake = 2.1         # a chain strung as an arresting wire pulls this many times as hard as a rope
+chain_payout = 0.52       # and pays out this share of what a rope does
+band_stretch = 3.0        # a rubber band stretches to this many times its length, and then snaps
+band_pull = 9.0           # what a band pulls its ends together with at the end of its stretch, in players' weight; for the plane, for each player on the deck
+band_brake = 2.4          # a band strung as an arresting wire pulls this many times as hard as a rope's brake at the end of its stretch, less before
+band_payout = 1.35         # and stretches this many times as far as a rope pays out
 wire_snag = 14.0          # how high above the deck the hook may be and still snag a wire it passes over
 
 [biplane]                 # round 1's: one player and one rope
@@ -144,42 +180,69 @@ mass = 10.0               # its mass, in players, for each player of the crew
 speed = 200.0             # units a second along the deck as it touches down
 value = 1000              # what it pays caught with no damage
 
-[trainer]                 # round 2's: too heavy for one player alone, who is dragged off the bow with it; a light anchor tied across holds it
+[pusher]                  # round 2's: light and slow, a player's rope holds it
+mass = 7.0
+speed = 170.0
+value = 1100
+
+[hopper]                  # round 3's: light and quicker than the biplane
+mass = 8.0
+speed = 220.0
+value = 1300
+
+[trainer]                 # round 4's: too heavy for one player alone, who is dragged off the bow with it; a light anchor tied across holds it
 mass = 28.0
 speed = 200.0
 value = 1500
 
-[fighter]                 # round 3's: faster, so a shorter approach and a light anchor run off the bow; a heavy anchor holds it
+[triplane]                # round 5's: a small fighter, heavier than it looks
+mass = 16.0
+speed = 230.0
+value = 1800
+
+[fighter]                 # round 6's: faster, so a shorter approach and a light anchor run off the bow; a heavy anchor holds it
 mass = 12.0
 speed = 280.0
 value = 2000
 
-[spitfire]                # round 4's: smaller and faster than the fighter, so the shortest approach yet
+[racer]                   # round 7's: quicker than the fighter, with a hook for a wire
+mass = 11.0
+speed = 310.0
+value = 2300
+
+[interceptor]                # round 8's: smaller and faster than the fighter, so the shortest approach yet
 mass = 10.0
 speed = 330.0
 value = 2500
 
-[turboprop]               # round 5's regional turboprop: larger, its wing high over the crew; one arresting wire parts under it, two hold it
+[turboprop]               # round 9's regional turboprop: larger, its wing high over the crew; one arresting wire parts under it, two hold it
 mass = 40.0
 speed = 250.0
 value = 3000
+burns = 0.05              # it comes in on fire: the damage, of 1, each second of the catch, until foam or a pulse puts it out
 
-[cargo]                   # round 6's cargo plane: a wall of mass, its high wing just clear of the island; two wires part under it, three hold it
+[cargo]                   # round 10's cargo plane: a wall of mass, its high wing just clear of the island; two wires part under it, three hold it
 mass = 70.0
 speed = 240.0
 value = 4000
+hook_slip = 0.3           # its hook is bent: the chance it misses a wire it rolls over
 
-[bomber]                  # round 7's and every round after: the largest, its wing wider than the island is clear of; five wires, one across the stern, stop it short of the island
+[heavy]                   # round 11's: between the cargo plane and the bomber
+mass = 90.0
+speed = 230.0
+value = 5000
+
+[bomber]                  # round 12's: the carrier's largest, its wing wider than the island is clear of; five wires, one across the stern, stop it short of the island
 mass = 110.0
 speed = 220.0
 value = 6000
 
-[airliner]                # round 8's twin-jet airliner, the supercarrier's first: longer than the bomber, its swept wing over the crew's heads
+[airliner]                # round 13's twin-jet airliner, the supercarrier's first: longer than the bomber, its swept wing over the crew's heads
 mass = 150.0
 speed = 260.0
 value = 9000
 
-[jumbo]                   # round 9's and every round after: a four-engined jumbo jet, the largest, its wing wider than the carrier's deck
+[jumbo]                   # round 14's and every round after: a four-engined jumbo jet, the largest, its wing wider than the carrier's deck
 mass = 210.0
 speed = 270.0
 value = 13000

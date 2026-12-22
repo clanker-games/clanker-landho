@@ -15,6 +15,10 @@
 //! teammate tied to the plane is braking equipment. Each is used once: the
 //! round's end takes every one stuck on.
 //!
+//! With the detonator ([`crate::detonator`]) one that sticks waits, packed,
+//! on a channel of its thrower's, and opens at their click and not before.
+//! And one opens over its own player in the air ([`crate::canopy`]).
+//!
 //! What sticks is no body: the pack's body is gone, and the chute is a place
 //! on the body it is stuck to, where its drag is pushed.
 
@@ -55,13 +59,19 @@ const RISER: f32 = 12.0;
 /// frame, whether it has opened, the way behind what it is on that it last
 /// trailed, of length 1, and the force it held it back with in the last
 /// step.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Chute {
     pub to: u32,
     pub at: Vec3,
     pub open: bool,
     pub behind: Vec3,
     pub pull: f32,
+    /// The channel of the detonator it waits on, 1 to 3, and whose: it opens
+    /// at their click, however fast it goes, or by its speed on none, 0.
+    #[serde(default)]
+    pub channel: u32,
+    #[serde(default)]
+    pub seat: u32,
 }
 
 /// The pack's body at `pos`, moving at `vel`.
@@ -90,7 +100,16 @@ impl World {
         let member = &mut self.crew[seat];
         let fresh = held && !member.held_chute;
         member.held_chute = held;
-        if !fresh || member.limp > 0 || member.chutes == 0 {
+        if !fresh {
+            return;
+        }
+        // In the air, it opens over them.
+        if self.can_bail(seat) {
+            self.bail(seat, events);
+            return;
+        }
+        let member = &self.crew[seat];
+        if member.limp > 0 || member.chutes == 0 {
             return;
         }
         let forward = Vec2::from_angle(member.heading);
@@ -100,7 +119,13 @@ impl World {
         let speed = self.tuning.grenade_speed;
         let vel = player.vel + self.facing(seat) * speed + vec3(0.0, 0.0, speed * LOB);
         let flight = self.tuning.chute_flight.max(1);
-        if self.add_good(Item::Parachute, from, vel, flight).is_some() {
+        // With the detonator it waits on a channel of its thrower's once it
+        // is stuck to something.
+        let channel = self.free_channel(seat);
+        if let Some(id) = self.add_good(Item::Parachute, from, vel, flight) {
+            if self.detonator {
+                self.set_on(id, seat, channel);
+            }
             self.crew[seat].chutes -= 1;
             events.push(Event::ChuteThrown { seat: seat as u32 });
         }
@@ -148,6 +173,8 @@ impl World {
             };
             let at = body.turn.inverse().apply(pack.pos - body.pos);
             let behind = vec3(-1.0, 0.0, 0.0);
+            let (channel, seat) = (self.goods.iter().find(|good| good.id == id))
+                .map_or((0, 0), |good| (good.channel, good.seat));
             self.remove_good(id, events);
             self.chutes.push(Chute {
                 to,
@@ -155,6 +182,8 @@ impl World {
                 open: false,
                 behind,
                 pull: 0.0,
+                channel,
+                seat,
             });
             events.push(Event::ChuteStuck { to });
         }
@@ -191,7 +220,7 @@ impl World {
             if speed > 1.0 {
                 chute.behind = going * (-1.0 / speed);
             }
-            if !chute.open && speed > opens {
+            if !chute.open && chute.channel == 0 && speed > opens {
                 chute.open = true;
                 self.done.chute_opened = true;
                 events.push(Event::ChuteOpened { on: chute.to });
@@ -222,6 +251,13 @@ impl World {
         for chute in &self.chutes {
             if self.physics.body(chute.to).is_none() || chute.to == crate::WINGS {
                 return Err(format!("{chute:?} is stuck to no body, or to the wings"));
+            }
+            let waits = !chute.open
+                && self.detonator
+                && chute.channel <= crate::detonator::CHANNELS
+                && self.crew.get(chute.seat as usize).is_some_and(|member| member.here);
+            if (chute.channel > 0 && !waits) || (chute.channel == 0 && chute.seat != 0) {
+                return Err(format!("{chute:?} waits on a channel it may not"));
             }
             if !(chute.at.is_finite() && chute.behind.is_finite() && chute.pull.is_finite()) {
                 return Err(format!("{chute:?} is not finite"));
@@ -287,6 +323,7 @@ impl World {
                     .tag("chute", id);
             } else {
                 d.solid("chute_pack", at).orient(body.turn).tag("chute", id);
+                crate::detonator::draw_channel(d, at, chute.seat, chute.channel, id);
             }
         }
     }

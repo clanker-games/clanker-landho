@@ -139,6 +139,35 @@ pub fn harpoon() -> Solid {
     s
 }
 
+pub fn foam_cannon() -> Solid {
+    let mut s = Solid::new(
+        "foam_cannon",
+        "The foam cannon's gun, 34 long, which sprays toward +x: its origin its\n\
+         pivot, on the harpoon's pedestal's top.",
+    );
+    // The red tank behind, the barrel with its flared mouth, and the grips.
+    s.loft(
+        &[
+            round(0, [-14.0, 0.0, 5.0], 3.4, 8, 0.5),
+            round(0, [-12.0, 0.0, 5.0], 5.0, 8, 0.5),
+            round(0, [0.0, 0.0, 5.0], 5.0, 8, 0.5),
+            round(0, [2.0, 0.0, 5.0], 3.4, 8, 0.5),
+        ],
+        'r',
+    );
+    s.loft(
+        &[
+            round(0, [1.0, 0.0, 5.0], 2.2, 8, 0.5),
+            round(0, [14.0, 0.0, 5.0], 2.2, 8, 0.5),
+            round(0, [20.0, 0.0, 5.0], 4.4, 8, 0.5),
+        ],
+        'd',
+    );
+    s.beam([-13.0, -6.0, 8.0], [-13.0, 6.0, 8.0], 1.4, 1.4, 'a');
+    s.block([-5.0, 0.0, 0.8], [6.0, 4.0, 1.6], 'b');
+    s
+}
+
 pub fn ramp() -> Solid {
     let mut s = Solid::new(
         "ramp",
@@ -157,9 +186,9 @@ pub fn ramp() -> Solid {
 }
 
 pub const ABOUT: &str = "The carrier's island and its radar, a ring set in its deck, and what a crew\n\
-    fits a ship with: a winch post, a mounted harpoon and a ramp, each a solid\n\
+    fits a ship with: a winch post, a mounted harpoon, a foam cannon and a ramp, each a solid\n\
     of a scene (the engine's guide, \"Scenes\").";
 
 pub fn solids() -> Vec<Solid> {
-    vec![island(), radar(), bollard(), deck_ring(), harpoon_base(), harpoon(), ramp()]
+    vec![island(), radar(), bollard(), deck_ring(), harpoon_base(), harpoon(), foam_cannon(), ramp()]
 }
