@@ -6,6 +6,7 @@
 use std::path::Path;
 
 use engine::assets::check_folder;
+use engine::parts::check_gpu;
 use engine::prelude::*;
 use engine::seen;
 use landho::{BAR, Phase, Tuning, World};
@@ -110,4 +111,31 @@ fn the_island_shades_the_deck_beside_it() {
     assert!(island.seen > 2_000, "{island:?}");
     let deck = seen.tag("deck", landho::DECK).expect("the deck is drawn");
     assert!(deck.shaded_by("island") > 1_000, "{deck:?}");
+}
+
+/// Every tenth frame of a run, and its last.
+fn on_the_gpu(tuning: Tuning, script: &str) {
+    let script = Script::parse_for::<World>(script).expect("a valid script");
+    let run = Run::<World>::new(1, tuning, script);
+    let mut runner = run.runner();
+    for frame in (0..run.end()).step_by(10).chain([run.end()]) {
+        runner.run_to(frame);
+        let mut list = DrawList::new();
+        runner.state().draw(&mut list);
+        if let Err(why) = check_gpu::<World>(&list) {
+            panic!("frame {frame}: {why}");
+        }
+    }
+}
+
+#[test]
+fn every_frame_with_a_scene_is_drawn_on_the_gpu() {
+    // The deck, the shop open and bought from, and a round to its end.
+    let shop = "~-1044,0:1 up:210 wait:25 a wait:5 a wait:5 down wait:5 a wait:5 b wait:60";
+    let rich = Tuning {
+        start_money: 3000,
+        ..Tuning::default()
+    };
+    on_the_gpu(rich, shop);
+    on_the_gpu(Tuning::at_once(), "wait:430 a wait:400 | away:600");
 }

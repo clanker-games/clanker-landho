@@ -3670,6 +3670,9 @@ impl Game for World {
 
     const CANVAS_SIZE: (u32, u32) = CANVAS_SIZE;
 
+    /// The window draws the scene on the GPU, at its own size (the engine's A192).
+    const GPU_SCENE: bool = true;
+
     /// Mouse look (the engine's A166, decision 3): the window holds the mouse,
     /// and each step's input has how far it moved.
     const LOOK: bool = true;
