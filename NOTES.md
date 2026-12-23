@@ -14,6 +14,7 @@ v0.3, dated today, and commits nothing. -->
 ## Interface
 
 - The picture's colors are richer: a deeper sky, warm light and blue shade on the deck. Effects in the menu turns this off.
+- The game has its own icon, in its window and on the taskbar.
 
 ## Fixes
 
