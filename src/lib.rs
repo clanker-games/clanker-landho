@@ -672,6 +672,19 @@ impl Default for Tuning {
 }
 
 impl Tuning {
+    /// How much `wire` pays out before it parts, by what it is: a line from
+    /// the harpoon or the winch, a net, or a wire of its material.
+    pub fn parts_at(&self, wire: &Wire) -> f32 {
+        match (wire.mount, wire.material) {
+            (Some(Upgrade::Harpoon), _) => self.harpoon_payout,
+            (Some(_), _) => self.winch_payout,
+            _ if wire.net => self.net_payout,
+            (None, Material::Rope) => self.wire_payout,
+            (None, Material::Chain) => self.wire_payout * self.chain_payout,
+            (None, Material::Band) => self.wire_payout * self.band_payout,
+        }
+    }
+
     /// The tuning of `tuning.toml` with a run started at once, `start =
     /// "round"`: for tests and scripts that time a round from frame 0, where
     /// the game as it ships waits at the button.
@@ -1014,6 +1027,8 @@ pub enum Event {
     Winched { seat: u32 },
     /// It set them down on the deck at their start and let go.
     Rescued { seat: u32 },
+    /// A player at the shop's computer chose another row of its list.
+    Chose { seat: u32 },
     /// A player bought a thing at the shop's computer, and it is on order.
     Bought { seat: u32, item: Item },
     /// The supply helicopter is on its way with a crate of `items` things.
@@ -1339,6 +1354,12 @@ pub struct World {
 pub fn wrapped(angle: f32) -> f32 {
     let turned = (angle + PI).rem_euclid(TAU) - PI;
     turned.clamp(-PI, PI)
+}
+
+/// Whether a body turned by `turn` stands straight up, to a quarter of a
+/// degree, whichever way it faces.
+fn straight(turn: Turn3) -> bool {
+    turn.x.abs().max(turn.y.abs()) < 0.002
 }
 
 fn new_player(tuning: &Tuning, pos: Vec3) -> NewBody3 {
@@ -2328,6 +2349,29 @@ impl World {
         self.crew[seat].towed = 0;
     }
 
+    /// After the step: seat `seat`'s player on their feet stands straight.
+    /// The physics holds them upright by letting nothing push them over, but a
+    /// line's tug or a rub along the island spins them about the up axis,
+    /// nothing slows that, and in a body that spins the rounding of its turn
+    /// grows until it lies on its side and rolls, rising and falling under a
+    /// figure still drawn standing. So whatever would tip them is taken out
+    /// each step; the spin itself, which moves how a line pulls, is left.
+    fn steady(&mut self, seat: usize) {
+        if self.crew[seat].limp > 0 {
+            return;
+        }
+        let id = player_id(seat);
+        let player = self.player(seat);
+        let (pos, turn, spin) = (player.pos, player.turn, player.spin);
+        if spin.x != 0.0 || spin.y != 0.0 {
+            self.physics.set_spin(id, vec3(0.0, 0.0, spin.z));
+        }
+        if !straight(turn) {
+            let facing = Turn3::new(0.0, 0.0, turn.z, turn.w).unit();
+            self.physics.place(id, pos, facing.unwrap_or(Turn3::NONE));
+        }
+    }
+
     /// A hard hit by the plane, by an anchor it drags or by the supply crate
     /// knocks a standing player flat, and a chain, anyone's, whipping into
     /// them trips them.
@@ -2777,16 +2821,15 @@ impl World {
         let crew = self.crew_size().max(1) as f32;
         let brake = self.tuning.wire_brake * self.weight() * crew;
         let net_brake = self.tuning.net_brake * self.weight() * crew;
-        let (soft, payout) = (self.tuning.wire_soft.max(1.0), self.tuning.wire_payout);
-        let net_payout = self.tuning.net_payout;
+        let soft = self.tuning.wire_soft.max(1.0);
         // The harpoon's line and the winch's, each from its mount alone; the
         // winch's harder while someone cranks it, and winding in.
         let cranked = (self.seats()).any(|seat| self.cranks(seat));
         let each = self.weight() * crew;
-        let harpoon = (self.tuning.harpoon_brake * each, self.tuning.harpoon_payout, 0.0);
+        let harpoon = (self.tuning.harpoon_brake * each, 0.0);
         let crank = if cranked { self.tuning.winch_crank } else { 1.0 };
         let wind = if cranked { self.tuning.winch_wind } else { 0.0 };
-        let winch = (self.tuning.winch_brake * each * crank, self.tuning.winch_payout, wind);
+        let winch = (self.tuning.winch_brake * each * crank, wind);
         // What a plunger's suction holds, for a winch's line not on the hook.
         let suction = self.tuning.plunger_hold * self.weight() * 0.95;
         // A net spreads its pull over the whole airframe, so it pulls no
@@ -2795,6 +2838,7 @@ impl World {
         let mut parted = Vec::new();
         let mut forces = Vec::new();
         for (index, wire) in self.wires.iter_mut().enumerate() {
+            let payout = self.tuning.parts_at(wire);
             let arm = plane.turn.apply(wire.grip);
             let held = plane.pos + arm;
             let spun = vec3(
@@ -2804,7 +2848,7 @@ impl World {
             );
             let going = plane.vel + spun;
             if let Some(mount) = wire.mount {
-                let (brake, payout, wind) = match mount {
+                let (brake, wind) = match mount {
                     Upgrade::Harpoon => harpoon,
                     _ => winch,
                 };
@@ -2848,11 +2892,11 @@ impl World {
             // out what it has.
             let band = wire.material == Material::Band;
             wire.length = if band { need.max(wire.rest) } else { wire.length.max(need) };
-            let (brake, payout) = match wire.material {
-                _ if wire.net => (net_brake, net_payout),
-                Material::Rope => (brake, payout),
-                Material::Chain => (brake * self.tuning.chain_brake, payout * self.tuning.chain_payout),
-                Material::Band => (brake * self.tuning.band_brake, payout * self.tuning.band_payout),
+            let brake = match wire.material {
+                _ if wire.net => net_brake,
+                Material::Rope => brake,
+                Material::Chain => brake * self.tuning.chain_brake,
+                Material::Band => brake * self.tuning.band_brake,
             };
             if wire.paid() > payout {
                 parted.push(index);
@@ -3750,6 +3794,18 @@ impl Game for World {
             name: "sounds.toml",
             bytes: include_bytes!("../assets/sounds.toml"),
         },
+        AssetFile {
+            name: "incoming.wav",
+            bytes: include_bytes!("../assets/incoming.wav"),
+        },
+        AssetFile {
+            name: "under.wav",
+            bytes: include_bytes!("../assets/under.wav"),
+        },
+        AssetFile {
+            name: "gulls.wav",
+            bytes: include_bytes!("../assets/gulls.wav"),
+        },
     ];
 
     type Tuning = Tuning;
@@ -3884,6 +3940,7 @@ impl Game for World {
         for &seat in &seats {
             self.hold_or_fall(seat, events);
             self.land(seat, events);
+            self.steady(seat);
         }
         self.tend_mounts(events);
         self.run_round(events);
@@ -4152,6 +4209,12 @@ impl World {
                 "seat {seat} is limp for {} frames and upright is {}",
                 member.limp, body.upright
             ));
+        }
+        if let Some(body) = body
+            && member.limp == 0
+            && !straight(body.turn)
+        {
+            return Err(format!("seat {seat} is on their feet and their body lies turned {:?}", body.turn));
         }
         if member.canopy > 0 && (member.limp == 0 || member.rescuing()) {
             return Err(format!("seat {seat} has a canopy over them on their feet or in the sea"));

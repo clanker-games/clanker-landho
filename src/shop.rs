@@ -430,14 +430,17 @@ impl World {
             member.shop = None;
             return;
         }
-        let row = match (fresh.up, fresh.down) {
+        let chosen = match (fresh.up, fresh.down) {
             (true, false) => (row + rows - 1) % rows,
             (false, true) => (row + 1) % rows,
             _ => row % rows,
         };
-        member.shop = Some(row);
+        member.shop = Some(chosen);
+        if chosen != row {
+            events.push(Event::Chose { seat: seat as u32 });
+        }
         if fresh.a {
-            self.buy(seat, Item::ALL[row as usize], events);
+            self.buy(seat, Item::ALL[chosen as usize], events);
         }
     }
 

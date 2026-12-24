@@ -1,0 +1,9 @@
+# Credits
+
+Sounds of this game that are other people's recordings, each cut from the
+original and converted to one channel. The game's own code, art and sounds are
+not listed here.
+
+assets/incoming.wav: "Bell #4" by Joseph Sardin, BigSoundBank, CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/. https://bigsoundbank.com/bell-4-s2116.html Slowed to seven tenths, so that it sounds bigger.
+assets/under.wav: "Underwater Ambience.wav" by Tim_Verberne, CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/. https://freesound.org/people/Tim_Verberne/sounds/482167/
+assets/gulls.wav: "Solo Seagull Sound Effects / Seagull Ambient 1.wav" by Rango Mango, CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/. https://opengameart.org/content/solo-seagull-sound-effects

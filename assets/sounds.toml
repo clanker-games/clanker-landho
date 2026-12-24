@@ -3,57 +3,691 @@
 # near -27 dB, the gun and a blow near -31, a small thing near -33, and none
 # with a peak much past 0.75, so several at once stay under full scale. The sounds
 # with `loop` are voices, which `src/sound.rs` names from the state at a level
-# of its own. An agent made them by their numbers and cannot hear them: what
-# the owner says of each goes in docs/design.md, "The sounds, as built".
+# of its own. `incoming`, `under` and `gulls` are recordings, WAV files beside
+# this one (CREDITS.txt). An agent made the rest by their numbers and cannot
+# hear them: what the owner says of each goes in docs/design.md, "The sound
+# pass, as built".
 
-# The ship's bell, struck twice: a plane is coming in. A signal, so the same
-# every time.
-incoming = { preset = "bell", pitch = 0.5, stretch = 1.8, energy = -23 }
 # Two notes on a wooden bar: the plane is caught and pays.
 paid = { preset = "bar", energy = -24.5 }
-# The ship's horn, low and long: the run is over.
-run_over = { preset = "pipe", pitch = 0.45, stretch = 2.2, energy = -14 }
-# A hand bell, two notes up: a player has come on the deck.
-joined = { preset = "hand_bell", energy = -31 }
+# Three strings plucked upward: a player has come on the deck.
+joined = { preset = "pluck", energy = -24.5 }
 # A plunger that missed, whipped back into the gun on its line.
-reel_back = { preset = "inrush", pitch = 1.4, stretch = 0.3, energy = -32 }
+reel_back = { preset = "inrush", pitch = 1.4, stretch = 0.3, energy = -32, vary = 1.0 }
 # The rope let go, slipping out of the hand.
 let_go = { preset = "whoosh", pitch = 1.5, stretch = 0.45, energy = -32, vary = 1.0 }
-# The plane hits a player flat.
-knocked = { preset = "body_hit", pitch = 0.85, energy = -28, vary = 1.0 }
-# A chain whips a player's legs from under them: lighter and higher.
-tripped = { preset = "body_hit", pitch = 1.3, stretch = 0.8, energy = -27.5, vary = 1.0 }
-# A player goes into the sea.
-splash = { preset = "splat", pitch = 0.5, stretch = 2.2, energy = -26.5, vary = 1.0 }
-# The helicopter sets a player down: boots on the deck.
-set_down = { preset = "thud", pitch = 1.2, energy = -27 }
-# A thing bought at the shop's computer: its till, two notes on a bar, higher
-# and shorter than a plane's pay.
-bought = { preset = "bar", pitch = 1.5, stretch = 0.6, energy = -28 }
-# A grenade thrown: an arm through the air, and the weight leaving the hand.
+# A chain whips a player's legs from under them: a lighter, higher blow.
+tripped = { preset = "body_hit", pitch = 1.3, stretch = 0.8, energy = -29, vary = 1.0 }
+# An arm through the air as something is thrown.
 throw = { preset = "whoosh", energy = -31, vary = 1.0 }
 
-# A parachute opens behind what it is stuck to: the cloth filling with a
-# whump, and its lines coming taut.
-[chute_open]
-energy = -25.5
-vary = 1.0
+# The open sea round the ship: slow swells that run into one another.
+[sea]
+loop = 8.4
+blend = 1.4
+energy = -33.7
 
-[[chute_open.layer]]    # the cloth
+[[sea.layer]]    # water tumbling all the while: grains that run into one another
+kind = "grains"
+over = 10.0
+pace = [8, 8]
+hz = [280, 280]
+decay = 0.06
+q = 1.5
+each = [1.0, 1.0]
+level = 0.2
+
+[[sea.layer]]
+kind = "grains"
+over = 10.0
+pace = [10, 10]
+hz = [440, 440]
+decay = 0.06
+q = 1.5
+each = [1.0, 1.0]
+level = 0.25
+
+[[sea.layer]]
+kind = "grains"
+over = 10.0
+pace = [8, 8]
+hz = [650, 650]
+decay = 0.06
+q = 1.5
+each = [1.0, 1.0]
+level = 0.2
+
+[[sea.layer]]
+kind = "grains"
+over = 10.0
+pace = [7, 7]
+hz = [900, 900]
+decay = 0.06
+q = 1.5
+each = [1.0, 1.0]
+level = 0.15
+
+[[sea.layer]]    # the swells, each at one pitch: one that slides up is wind
 kind = "noise"
 filter = "band"
-hz = [320, 140]
-sweep = 0.12
-q = 1.2
-attack = 0.02
-decay = 0.18
+hz = 680
+q = 0.7
+rise = 1.0
+hold = 0.25
+decay = 1.0
+level = 0.6
+notes = [[0.0, 540, 0.65], [1.8, 690, 0.45], [3.3, 490, 0.85], [5.2, 640, 0.5], [6.8, 560, 0.7], [8.4, 540, 0.65]]
 
-[[chute_open.layer]]    # the lines
+# Water on the hull, and round a swimmer's head: it slaps, breaks up and runs off.
+[laps]
+loop = 6.7
+blend = 0.3
+energy = -39.4
+
+[[laps.layer]]    # the first of seven laps: the slap
+kind = "noise"
+filter = "band"
+at = 0.7
+hz = [620, 340]
+sweep = 0.2
+rise = 0.14
+hold = 0.05
+decay = 0.3
+q = 0.9
+level = 0.42
+
+[[laps.layer]]    # and what runs off
+kind = "grains"
+at = 0.8
+over = 1.0
+count = 18
+hz = [320, 900]
+decay = 0.035
+q = 7
+each = [0.1, 1.0]
+fade = 0.4
+level = 1.12
+
+[[laps.layer]]
+kind = "noise"
+filter = "band"
+at = 1.25
+hz = [806, 442]
+sweep = 0.2
+rise = 0.14
+hold = 0.05
+decay = 0.3
+q = 0.9
+level = 0.21
+
+[[laps.layer]]
+kind = "grains"
+at = 1.35
+over = 1.0
+count = 12
+hz = [416, 1170]
+decay = 0.035
+q = 7
+each = [0.1, 1.0]
+fade = 0.4
+level = 0.56
+
+[[laps.layer]]
+kind = "noise"
+filter = "band"
+at = 2.4
+hz = [527, 289]
+sweep = 0.2
+rise = 0.14
+hold = 0.05
+decay = 0.3
+q = 0.9
+level = 0.54
+
+[[laps.layer]]
+kind = "grains"
+at = 2.5
+over = 1.0
+count = 22
+hz = [272, 765]
+decay = 0.035
+q = 7
+each = [0.1, 1.0]
+fade = 0.4
+level = 1.44
+
+[[laps.layer]]
+kind = "noise"
+filter = "band"
+at = 3.6
+hz = [744, 408]
+sweep = 0.2
+rise = 0.14
+hold = 0.05
+decay = 0.3
+q = 0.9
+level = 0.27
+
+[[laps.layer]]
+kind = "grains"
+at = 3.7
+over = 1.0
+count = 14
+hz = [384, 1080]
+decay = 0.035
+q = 7
+each = [0.1, 1.0]
+fade = 0.4
+level = 0.72
+
+[[laps.layer]]
+kind = "noise"
+filter = "band"
+at = 4.1
+hz = [651, 357]
+sweep = 0.2
+rise = 0.14
+hold = 0.05
+decay = 0.3
+q = 0.9
+level = 0.45
+
+[[laps.layer]]
+kind = "grains"
+at = 4.2
+over = 1.0
+count = 19
+hz = [336, 945]
+decay = 0.035
+q = 7
+each = [0.1, 1.0]
+fade = 0.4
+level = 1.2
+
+[[laps.layer]]
+kind = "noise"
+filter = "band"
+at = 5.3
+hz = [558, 306]
+sweep = 0.2
+rise = 0.14
+hold = 0.05
+decay = 0.3
+q = 0.9
+level = 0.57
+
+[[laps.layer]]
+kind = "grains"
+at = 5.4
+over = 1.0
+count = 23
+hz = [288, 810]
+decay = 0.035
+q = 7
+each = [0.1, 1.0]
+fade = 0.4
+level = 1.52
+
+[[laps.layer]]
+kind = "noise"
+filter = "band"
+at = 5.95
+hz = [806, 442]
+sweep = 0.2
+rise = 0.14
+hold = 0.05
+decay = 0.3
+q = 0.9
+level = 0.24
+
+[[laps.layer]]
+kind = "grains"
+at = 6.05
+over = 1.0
+count = 13
+hz = [416, 1170]
+decay = 0.035
+q = 7
+each = [0.1, 1.0]
+fade = 0.4
+level = 0.64
+
+# A player, or a crate, falls into the sea: in, the water thrown up, and it falls back.
+[splash]
+energy = -25
+vary = 1.0
+
+[[splash.layer]]    # the weight of it
+kind = "thump"
+hz = [130, 55]
+decay = 0.12
+level = 0.14
+
+[[splash.layer]]    # it goes in
+kind = "noise"
+filter = "low"
+hz = [2600, 700]
+sweep = 0.3
+attack = 0.004
+hold = 0.05
+decay = 0.22
+level = 1.0
+
+[[splash.layer]]    # the sheet of water thrown up, falling back
+kind = "noise"
+filter = "band"
+at = 0.28
+hz = [1800, 1000]
+sweep = 0.6
+rise = 0.25
+decay = 0.3
+level = 0.6
+
+[[splash.layer]]    # the last of it in drops
+kind = "grains"
+at = 0.4
+over = 1.1
+hz = [500, 1600]
+count = 50
+decay = 0.01
+level = 0.7
+
+# The plane is lost off the bow: all of it hits the sea, and a wall of water falls back.
+[plane_lost]
+energy = -21
+
+[[plane_lost.layer]]    # the weight of the plane
+kind = "thump"
+hz = [82, 32]
+decay = 0.2
+level = 0.12
+
+[[plane_lost.layer]]    # its belly hits the sea
+kind = "noise"
+filter = "low"
+hz = [1500, 380]
+sweep = 0.4
+attack = 0.006
+hold = 0.07
+decay = 0.3
+
+[[plane_lost.layer]]    # the wall of water it threw up, falling back
+kind = "noise"
+filter = "band"
+at = 0.42
+hz = [1020, 560]
+sweep = 0.85
+rise = 0.4
+decay = 0.36
+level = 0.62
+
+[[plane_lost.layer]]    # the last of it in drops
+kind = "grains"
+at = 0.6
+over = 1.7
+hz = [300, 1050]
+count = 80
+decay = 0.016
+fade = 0.7
+level = 0.7
+
+# The foam cannon spraying: a soft rush of foam that surges a little.
+[foam]
+loop = 3.0
+blend = 0.5
+energy = -22.3
+
+[[foam.layer]]    # the rush out of the nozzle
+kind = "noise"
+filter = "low"
+hz = 600
+hold = 3.7
+decay = 0.3
+
+[[foam.layer]]    # the foam tumbling in it, soft and run together
+kind = "grains"
+over = 3.6
+pace = [9, 9]
+hz = [480, 480]
+decay = 0.06
+q = 1.5
+each = [0.8, 1.0]
+level = 0.6
+
+[[foam.layer]]
+kind = "grains"
+over = 3.6
+pace = [10, 10]
+hz = [700, 700]
+decay = 0.06
+q = 1.5
+each = [0.8, 1.0]
+level = 0.6
+
+[[foam.layer]]    # it surges a little
+kind = "noise"
+filter = "band"
+hz = 800
+q = 0.8
+rise = 0.25
+hold = 0.1
+decay = 0.25
+level = 1.0
+notes = [[0, 700, 0.7], [0.55, 820, 0.6], [1.15, 660, 0.9], [1.75, 800, 0.6], [2.4, 740, 0.8], [3.0, 700, 0.7]]
+
+# A burning engine is put out: foam on hot metal, a hiss of steam that dies away.
+[hiss]
+energy = -30.5
+vary = 1.0
+
+[[hiss.layer]]    # the steam
+kind = "noise"
+filter = "band"
+hz = [2600, 1200]
+sweep = 0.45
+q = 0.7
+rise = 0.04
+hold = 0.08
+decay = 0.22
+
+[[hiss.layer]]    # the wet sizzling on the metal
+kind = "grains"
+over = 0.9
+at = 0.03
+hz = [1200, 3200]
+count = 70
+decay = 0.008
+fade = 0.35
+level = 0.8
+
+# The engine of a small plane: a piston engine chugging, ten soft beats a second,
+# and the propeller's low wash.
+[engine]
+loop = 2.0
+blend = 0.25
+energy = -15.1
+
+[[engine.layer]]        # the firings: a hum that swells ten times a second, every other one stronger
 kind = "modes"
-hz = 110
-modes = [[1.0, 1.0, 0.08], [2.1, 0.5, 0.05]]
-at = 0.06
-level = 0.06
+hz = 40
+modes = [[0.75, 0.045, 10], [0.875, 0.0187, 10], [1.0, 0.15, 10], [1.125, 0.0187, 10], [1.25, 0.045, 10], [4.75, 0.27, 10], [4.875, 0.113, 10], [5.0, 0.9, 10], [5.125, 0.113, 10], [5.25, 0.27, 10], [8.75, 0.15, 10], [8.875, 0.0625, 10], [9.0, 0.5, 10], [9.125, 0.0625, 10], [9.25, 0.15, 10], [15.75, 0.054, 10], [15.875, 0.0225, 10], [16.0, 0.18, 10], [16.125, 0.0225, 10], [16.25, 0.054, 10]]
+hold = 2.4
+level = 0.12
+
+[[engine.layer]]        # the same, a few thousandths of a second later, so the peaks do not stack
+kind = "modes"
+hz = 40
+modes = [[1.75, 0.135, 10], [1.875, 0.0563, 10], [2.0, 0.45, 10], [2.125, 0.0563, 10], [2.25, 0.135, 10], [5.75, 0.24, 10], [5.875, 0.1, 10], [6.0, 0.8, 10], [6.125, 0.1, 10], [6.25, 0.24, 10], [9.75, 0.135, 10], [9.875, 0.0563, 10], [10.0, 0.45, 10], [10.125, 0.0563, 10], [10.25, 0.135, 10], [18.75, 0.03, 10], [18.875, 0.0125, 10], [19.0, 0.1, 10], [19.125, 0.0125, 10], [19.25, 0.03, 10]]
+hold = 2.4
+level = 0.12
+at = 0.012
+
+[[engine.layer]]        # the same, a few thousandths of a second later, so the peaks do not stack
+kind = "modes"
+hz = 40
+modes = [[2.75, 0.24, 10], [2.875, 0.1, 10], [3.0, 0.8, 10], [3.125, 0.1, 10], [3.25, 0.24, 10], [6.75, 0.21, 10], [6.875, 0.0875, 10], [7.0, 0.7, 10], [7.125, 0.0875, 10], [7.25, 0.21, 10], [11.75, 0.105, 10], [11.875, 0.0437, 10], [12.0, 0.35, 10], [12.125, 0.0437, 10], [12.25, 0.105, 10]]
+hold = 2.4
+level = 0.12
+at = 0.004
+
+[[engine.layer]]        # the same, a few thousandths of a second later, so the peaks do not stack
+kind = "modes"
+hz = 40
+modes = [[3.75, 0.27, 10], [3.875, 0.113, 10], [4.0, 0.9, 10], [4.125, 0.113, 10], [4.25, 0.27, 10], [7.75, 0.18, 10], [7.875, 0.075, 10], [8.0, 0.6, 10], [8.125, 0.075, 10], [8.25, 0.18, 10], [13.75, 0.075, 10], [13.875, 0.0312, 10], [14.0, 0.25, 10], [14.125, 0.0312, 10], [14.25, 0.075, 10]]
+hold = 2.4
+level = 0.12
+at = 0.009
+
+[[engine.layer]]        # the propeller's wash, low
+kind = "noise"
+filter = "low"
+hz = 300
+decay = 0.3
+hold = 2.4
+level = 1.0
+
+# Four heavy propeller engines together: a deep drone that slowly swells and
+# sinks as they fall in and out of step.
+[engine_big]
+loop = 4.0
+blend = 0.5
+energy = -10.6
+
+[[engine_big.layer]]    # an engine of four, each at a pitch a little its own
+kind = "modes"
+hz = 29.0
+modes = [[1.0, 0.0697, 10], [3.0, 0.459, 10], [5.0, 0.656, 10], [7.0, 0.645, 10], [10.0, 0.463, 10], [15.0, 0.24, 10]]
+hold = 4.8
+level = 0.1
+
+[[engine_big.layer]]    # its other harmonics, a little later, so the peaks do not stack
+kind = "modes"
+hz = 29.0
+modes = [[2.0, 0.183, 10], [4.0, 0.635, 10], [6.0, 0.69, 10], [8.0, 0.572, 10], [12.0, 0.303, 10], [18.0, 0.132, 10]]
+hold = 4.8
+level = 0.1
+at = 0.0215
+
+[[engine_big.layer]]    # the second
+kind = "modes"
+hz = 29.75
+modes = [[1.0, 0.0681, 10], [3.0, 0.432, 10], [5.0, 0.839, 10], [7.0, 0.624, 10], [10.0, 0.402, 10], [15.0, 0.255, 10]]
+hold = 4.8
+level = 0.1
+at = 0.0365
+
+[[engine_big.layer]]    # its other harmonics, a little later, so the peaks do not stack
+kind = "modes"
+hz = 29.75
+modes = [[2.0, 0.183, 10], [4.0, 0.809, 10], [6.0, 0.781, 10], [8.0, 0.472, 10], [12.0, 0.346, 10], [18.0, 0.158, 10]]
+hold = 4.8
+level = 0.1
+at = 0.021
+
+[[engine_big.layer]]    # the third
+kind = "modes"
+hz = 30.25
+modes = [[1.0, 0.0851, 10], [3.0, 0.491, 10], [5.0, 0.761, 10], [7.0, 0.565, 10], [10.0, 0.486, 10], [15.0, 0.241, 10]]
+hold = 4.8
+level = 0.1
+at = 0.026
+
+[[engine_big.layer]]    # its other harmonics, a little later, so the peaks do not stack
+kind = "modes"
+hz = 30.25
+modes = [[2.0, 0.182, 10], [4.0, 0.751, 10], [6.0, 0.64, 10], [8.0, 0.455, 10], [12.0, 0.371, 10], [18.0, 0.134, 10]]
+hold = 4.8
+level = 0.1
+at = 0.0215
+
+[[engine_big.layer]]    # the fourth
+kind = "modes"
+hz = 31.0
+modes = [[1.0, 0.0858, 10], [3.0, 0.532, 10], [5.0, 0.762, 10], [7.0, 0.588, 10], [10.0, 0.382, 10], [15.0, 0.261, 10]]
+hold = 4.8
+level = 0.1
+at = 0.0375
+
+[[engine_big.layer]]    # its other harmonics, a little later, so the peaks do not stack
+kind = "modes"
+hz = 31.0
+modes = [[2.0, 0.214, 10], [4.0, 0.791, 10], [6.0, 0.693, 10], [8.0, 0.511, 10], [12.0, 0.312, 10], [18.0, 0.122, 10]]
+hold = 4.8
+level = 0.1
+at = 0.016
+
+[[engine_big.layer]]    # the wash of four propellers
+kind = "noise"
+filter = "low"
+hz = 240
+decay = 0.3
+hold = 4.8
+level = 1.8
+
+# The big fan engines of an airliner: a broad low roar, and a faint, smooth
+# whine in it.
+[jet]
+loop = 4.0
+blend = 0.5
+energy = -12.7
+
+[[jet.layer]]           # the roar
+kind = "noise"
+filter = "low"
+hz = 260
+decay = 0.3
+hold = 4.8
+level = 2.0
+
+[[jet.layer]]           # the air in it, a little higher
+kind = "noise"
+filter = "low"
+hz = 620
+decay = 0.3
+hold = 4.8
+level = 0.7
+
+[[jet.layer]]           # the whine of the fans, a breath and no beep
+kind = "noise"
+filter = "band"
+hz = 780
+q = 14
+decay = 0.3
+hold = 4.8
+level = 0.9
+
+[[jet.layer]]           # another, fainter
+kind = "noise"
+filter = "band"
+hz = 1080
+q = 14
+decay = 0.3
+hold = 4.8
+level = 0.45
+
+# A helicopter: its blades chop the air eleven times a second, over their low
+# wash.
+[rotor]
+loop = 2.0
+blend = 0.25
+energy = -14.5
+
+[[rotor.layer]]         # the blades' beat: a low hum that swells eleven times a second
+kind = "modes"
+hz = 88
+modes = [[0.625, 0.315, 10], [0.75, 0.7, 10], [0.875, 0.765, 10], [1.0, 1.0, 10], [1.125, 0.81, 10], [1.25, 0.8, 10], [1.375, 0.585, 10], [1.5, 0.5, 10], [1.625, 0.225, 10]]
+hold = 2.4
+level = 0.03
+
+[[rotor.layer]]         # the air each blade throws down
+kind = "noise"
+filter = "low"
+hz = 520
+rise = 0.01
+decay = 0.03
+notes = [[0.0, 520, 1], [0.09091, 520, 0.88], [0.1818, 520, 1], [0.2727, 520, 0.88], [0.3636, 520, 1], [0.4545, 520, 0.88], [0.5455, 520, 1], [0.6364, 520, 0.88], [0.7273, 520, 1], [0.8182, 520, 0.88], [0.9091, 520, 1], [1.0, 520, 0.88], [1.091, 520, 1], [1.182, 520, 0.88], [1.273, 520, 1], [1.364, 520, 0.88], [1.455, 520, 1], [1.545, 520, 0.88], [1.636, 520, 1], [1.727, 520, 0.88], [1.818, 520, 1], [1.909, 520, 0.88], [2.0, 520, 1], [2.091, 520, 0.88], [2.182, 520, 1]]
+level = 1.0
+
+[[rotor.layer]]         # the wash under it
+kind = "noise"
+filter = "low"
+hz = 220
+decay = 0.3
+hold = 2.4
+level = 0.6
+
+# A plane on fire: the low roar of the flames, and gusts of them that flutter.
+[fire]
+loop = 4.0
+blend = 0.5
+energy = -18.4
+
+[[fire.layer]]          # the roar
+kind = "noise"
+filter = "low"
+hz = 260
+decay = 0.3
+hold = 4.8
+level = 0.6
+
+[[fire.layer]]          # the flames, each a gust that swells and dies
+kind = "noise"
+filter = "low"
+hz = 520
+rise = 0.16
+decay = 0.13
+notes = [[0.0, 714, 0.97], [0.293, 447, 0.92], [0.834, 626, 0.65], [1.327, 606, 0.79], [1.657, 553, 0.7], [2.193, 727, 0.97], [2.663, 557, 0.63], [2.949, 428, 0.73], [3.338, 538, 0.95], [3.802, 592, 0.62], [4.083, 521, 0.57]]
+level = 0.8
+
+[[fire.layer]]          # their flutter, quicker and softer
+kind = "noise"
+filter = "low"
+hz = 700
+rise = 0.05
+decay = 0.05
+notes = [[0.0, 700, 0.77], [0.128, 700, 0.81], [0.221, 700, 0.92], [0.337, 700, 1.0], [0.476, 700, 0.74], [0.635, 700, 0.82], [0.82, 700, 0.87], [0.982, 700, 0.88], [1.135, 700, 0.52], [1.32, 700, 0.86], [1.506, 700, 0.96], [1.637, 700, 0.72], [1.83, 700, 0.55], [1.931, 700, 0.98], [2.066, 700, 0.65], [2.21, 700, 0.68], [2.363, 700, 0.95], [2.526, 700, 0.93], [2.725, 700, 0.58], [2.909, 700, 0.95], [3.06, 700, 0.61], [3.241, 700, 0.64], [3.334, 700, 0.99], [3.43, 700, 0.71], [3.533, 700, 0.88], [3.718, 700, 0.81], [3.809, 700, 0.67], [3.995, 700, 0.75], [4.195, 700, 0.54], [4.349, 700, 0.6], [4.482, 700, 0.58]]
+level = 0.35
+
+# A big deck fan blowing: soft low air, and its blades going by five times a
+# second.
+[fan]
+loop = 3.0
+blend = 0.5
+energy = -22.9
+
+[[fan.layer]]           # the air it moves
+kind = "noise"
+filter = "low"
+hz = 380
+decay = 0.3
+hold = 3.7
+level = 0.8
+
+[[fan.layer]]           # three blades going by, soft
+kind = "noise"
+filter = "low"
+hz = 480
+rise = 0.08
+decay = 0.06
+notes = [[0.0, 480, 1], [0.2, 480, 0.85], [0.4, 480, 0.94], [0.6, 480, 1], [0.8, 480, 0.85], [1.0, 480, 0.94], [1.2, 480, 1], [1.4, 480, 0.85], [1.6, 480, 0.94], [1.8, 480, 1], [2.0, 480, 0.85], [2.2, 480, 0.94], [2.4, 480, 1], [2.6, 480, 0.85], [2.8, 480, 0.94], [3.0, 480, 1], [3.2, 480, 0.85], [3.4, 480, 0.94]]
+level = 0.7
+
+# The ship's horn, one long low blast: the run is over.
+[run_over]
+energy = -11
+
+[[run_over.layer]]
+kind = "modes"
+hz = 104
+modes = [[1.0, 0.7, 6], [2.0, 0.9, 6], [3.0, 0.8, 6], [4.0, 0.5, 6], [5.0, 0.3, 6], [1.26, 0.4, 6], [2.52, 0.5, 6]]
+attack = 0.1
+hold = 1.6
+release = 0.35
+level = 0.3
+
+# A thing bought at the shop's computer: a small till, its key, its bell and
+# the coins into the drawer.
+[bought]
+energy = -28.4
+
+[[bought.layer]]        # the key
+preset = "knock"
+pitch = 2.4
+stretch = 0.6
+level = 1.6
+
+[[bought.layer]]        # the bell
+preset = "hand_bell"
+at = 0.07
+pitch = 1.4
+stretch = 0.7
+
+[[bought.layer]]        # the coins
+preset = "glass_ring"
+at = 0.3
+pitch = 1.7
+stretch = 0.45
+level = 1.3
 
 # The button by the island pushed home: its cap's knock and the switch behind
 # it.
@@ -72,10 +706,60 @@ decay = 0.003
 at = 0.03
 level = 0.8
 
+# A small plastic switch pushed over: its spring gives, and it clicks home.
+[click]
+energy = -36.1
+vary = 1.0
+
+[[click.layer]]         # the plastic
+kind = "modes"
+hz = 1900
+modes = [[1.0, 1.0, 0.007], [1.52, 0.8, 0.005], [2.43, 0.5, 0.003]]
+attack = 0.0004
+level = 0.3
+notes = [[0.0, 1700, 0.45], [0.022, 2100, 1.0]]
+
+[[click.layer]]         # the spring
+kind = "noise"
+filter = "band"
+hz = 3200
+q = 0.9
+decay = 0.0015
+level = 0.5
+notes = [[0.0, 2800, 0.4], [0.022, 3200]]
+
+# The plunger gun with no cable left: the trigger clacks twice, small and dry,
+# and nothing leaves.
+[empty]
+energy = -31.4
+
+[[empty.layer]]
+preset = "knock"
+pitch = 1.9
+stretch = 0.5
+
+[[empty.layer]]
+preset = "knock"
+at = 0.11
+pitch = 1.55
+stretch = 0.5
+level = 0.8
+
+# The chosen row moves in the shop's list: one tiny soft tap.
+[tick]
+energy = -35.6
+
+[[tick.layer]]
+kind = "modes"
+hz = 660
+modes = [[1.0, 1.0, 0.012], [2.7, 0.4, 0.006]]
+level = 0.5
+
 # The plunger gun: a spring lets go, the air pops out of the barrel, and the
 # gun kicks.
 [shot]
-energy = -29.5
+seed = 16
+energy = -30.1
 vary = 1.0
 
 [[shot.layer]]          # the spring
@@ -135,24 +819,51 @@ at = 0.01
 decay = 0.02
 level = 0.4
 
-# The plunger comes off: the cup's pop as the air gets back under it.
+# The plunger comes off: the rubber strains for a moment, and the cup lets go
+# with a pop.
 [unstick]
-energy = -32.5
+seed = 4
+energy = -32.2
 vary = 1.0
 
-[[unstick.layer]]
-kind = "thump"
-hz = [260, 520]
-sweep = 0.03
-decay = 0.025
-level = 0.1
-
-[[unstick.layer]]
+[[unstick.layer]]       # the rubber, straining
 kind = "noise"
 filter = "band"
-hz = 1100
-q = 1.2
-decay = 0.01
+hz = [420, 800]
+sweep = 0.07
+glide = "gather"
+q = 7
+rise = 0.06
+decay = 0.006
+level = 0.7
+
+[[unstick.layer]]       # the pop, a hollow that opens
+kind = "thump"
+at = 0.066
+hz = [330, 820]
+sweep = 0.022
+glide = "line"
+decay = 0.022
+level = 0.14
+
+[[unstick.layer]]       # the cup leaving the steel
+kind = "noise"
+filter = "band"
+at = 0.066
+hz = 1300
+q = 0.9
+decay = 0.006
+level = 1.0
+
+[[unstick.layer]]       # the air back under it
+kind = "noise"
+filter = "band"
+at = 0.07
+hz = [900, 400]
+sweep = 0.04
+q = 0.9
+decay = 0.03
+level = 0.35
 
 # The rope tied to the plane's hook: the hook's ring, the rope run through and
 # pulled tight.
@@ -191,333 +902,729 @@ modes = [[1.0, 1.0, 0.14], [2.0, 0.6, 0.1], [3.0, 0.4, 0.06], [4.1, 0.25, 0.04]]
 at = 0.01
 level = 0.05
 
-# A line pulls a player off their feet: through the air, and down.
-[yank]
-energy = -29
-vary = 1.0
+# The gun's reel winding a line in: a soft ratchet, its clicks at uneven times,
+# over the turning of a small drum.
+[reel]
+loop = 1.4
+blend = 0.035
+energy = -28
 
-[[yank.layer]]
-preset = "whoosh"
-pitch = 1.4
-stretch = 0.6
+[[reel.layer]]          # the clicks
+kind = "modes"
+hz = 1050
+modes = [[1.0, 0.7, 0.009], [1.47, 0.6, 0.007], [2.09, 0.35, 0.004]]
+attack = 0.0008
+seconds = 0.05
+notes = [[0.0400, 1043, 0.70], [0.0830, 1032, 0.84], [0.1207, 1031, 0.83], [0.1578, 1047, 0.67], [0.1996, 1047, 0.94], [0.2412, 1038, 0.87], [0.2926, 1053, 0.79], [0.3341, 1031, 0.95], [0.3668, 1035, 0.69], [0.4082, 1063, 0.71], [0.4528, 1056, 0.78], [0.4935, 1032, 0.67], [0.5305, 1058, 0.80], [0.5730, 1054, 0.81], [0.6140, 1062, 0.89], [0.6545, 1053, 0.83], [0.7035, 1060, 0.75], [0.7459, 1034, 0.80], [0.7844, 1035, 0.82], [0.8167, 1057, 0.92], [0.8644, 1066, 0.76], [0.9071, 1054, 0.85], [0.9453, 1064, 0.98], [0.9867, 1057, 0.67], [1.0307, 1056, 1.00], [1.0734, 1041, 0.79], [1.1127, 1030, 0.81], [1.1477, 1034, 0.67], [1.1963, 1034, 0.74], [1.2328, 1066, 0.68], [1.2747, 1052, 0.96], [1.3204, 1065, 0.75], [1.3566, 1044, 0.96], [1.4045, 1035, 0.71]]
 
-[[yank.layer]]
-preset = "body_hit"
-at = 0.14
-pitch = 0.9
-level = 0.7
+[[reel.layer]]          # the wood of the gun under each
+kind = "modes"
+hz = 430
+modes = [[1.0, 0.7, 0.014], [1.63, 0.5, 0.01], [2.4, 0.3, 0.007]]
+attack = 0.001
+seconds = 0.08
+level = 0.8
+notes = [[0.0400, 427, 0.70], [0.0830, 423, 0.84], [0.1207, 422, 0.83], [0.1578, 429, 0.67], [0.1996, 429, 0.94], [0.2412, 425, 0.87], [0.2926, 431, 0.79], [0.3341, 422, 0.95], [0.3668, 424, 0.69], [0.4082, 435, 0.71], [0.4528, 432, 0.78], [0.4935, 422, 0.67], [0.5305, 433, 0.80], [0.5730, 431, 0.81], [0.6140, 435, 0.89], [0.6545, 431, 0.83], [0.7035, 434, 0.75], [0.7459, 423, 0.80], [0.7844, 424, 0.82], [0.8167, 433, 0.92], [0.8644, 436, 0.76], [0.9071, 432, 0.85], [0.9453, 436, 0.98], [0.9867, 433, 0.67], [1.0307, 433, 1.00], [1.0734, 426, 0.79], [1.1127, 422, 0.81], [1.1477, 423, 0.67], [1.1963, 424, 0.74], [1.2328, 436, 0.68], [1.2747, 431, 0.96], [1.3204, 436, 0.75], [1.3566, 428, 0.96], [1.4045, 424, 0.71]]
 
-# The plane touches down: its wheels onto the steel, the tyres' chirp, and
-# the tail coming down after.
-[touchdown]
-energy = -27
-
-[[touchdown.layer]]     # the wheels
-kind = "noise"
-filter = "band"
-hz = 260
-q = 0.8
-attack = 0.002
-decay = 0.05
-level = 1.2
-
-[[touchdown.layer]]     # the deck's plates under them
+[[reel.layer]]          # the drum
 kind = "modes"
 hz = 95
-modes = [[1.0, 0.7, 0.06], [1.6, 0.9, 0.05], [2.3, 0.8, 0.04], [3.4, 0.5, 0.025], [5.1, 0.3, 0.015]]
-level = 0.05
+modes = [[1, 0.4, 10], [2, 0.7, 10], [3, 0.6, 10], [4, 0.4, 10], [4.05263, 0.35, 10], [6, 0.2, 10], [7, 0.12, 10]]
+hold = 1.5
+level = 0.09
 
-[[touchdown.layer]]     # the plane's weight
-kind = "thump"
-hz = [110, 55]
-decay = 0.08
-level = 0.04
+# The mounted harpoon fires: a heavy thump of compressed air, the mount jolting,
+# and the line whistling out after it.
+[harpoon]
+seed = 11
+energy = -25.0
+vary = 1.0
 
-[[touchdown.layer]]     # the tyres
-kind = "noise"
-filter = "band"
-hz = [1700, 1100]
-sweep = 0.1
-q = 5.0
-attack = 0.005
-decay = 0.06
-level = 0.5
-
-[[touchdown.layer]]     # the tail, after
-kind = "noise"
-filter = "band"
-hz = 320
-q = 0.9
-at = 0.18
-attack = 0.002
-decay = 0.03
-level = 0.6
-
-# The plane goes into the sea: the slap of it, its weight, and the water
-# falling back.
-[plane_lost]
-energy = -18
-
-[[plane_lost.layer]]
-preset = "splat"
-pitch = 0.3
-stretch = 3.5
-
-[[plane_lost.layer]]
-kind = "thump"
-hz = [90, 45]
-decay = 0.25
-level = 0.05
-
-[[plane_lost.layer]]
-kind = "noise"
-filter = "low"
-hz = [1200, 300]
-sweep = 0.8
-rise = 0.25
-decay = 0.5
-at = 0.15
-level = 0.5
-
-# The supply crate set down on the deck, and its lid broken open.
-[crate_open]
-energy = -29
-
-[[crate_open.layer]]
-preset = "thud"
-
-[[crate_open.layer]]
-preset = "crack"
-at = 0.14
-level = 1.0
-
-# A pulse grenade goes off: a crack, the air thrown out from it, the boom
-# under that, and all of it back once off the island.
-[pulse]
-energy = -25.5
-echo = [[0.17, 0.2, 700]]
-
-[[pulse.layer]]
+[[harpoon.layer]]       # the valve
 kind = "noise"
 filter = "high"
-hz = 2500
+hz = 2200
 decay = 0.003
-level = 0.6
+level = 0.5
 
-[[pulse.layer]]
+[[harpoon.layer]]       # the air
 kind = "noise"
 filter = "low"
-hz = [1800, 200]
-sweep = 0.12
+hz = [1500, 220]
+sweep = 0.09
 attack = 0.002
-decay = 0.12
+decay = 0.1
+level = 1.0
 
-[[pulse.layer]]
+[[harpoon.layer]]       # the weight of it
 kind = "thump"
-hz = [140, 45]
+hz = [170, 60]
+decay = 0.13
+level = 0.11
+
+[[harpoon.layer]]       # the iron mount
+kind = "modes"
+hz = 175
+modes = [[1.0, 0.7, 0.09], [1.62, 0.8, 0.07], [2.4, 0.6, 0.05], [3.7, 0.35, 0.03]]
+level = 0.05
+
+[[harpoon.layer]]       # the line running out
+kind = "noise"
+filter = "band"
+at = 0.06
+hz = [2300, 1200]
+sweep = 0.6
+glide = "line"
+q = 5
+rise = 0.12
+hold = 0.15
+decay = 0.16
+level = 0.5
+
+# A line near all it can take: a slow creak that rises, and a longer one that
+# falls.
+[strain]
+loop = 3.6
+blend = 0.5
+energy = -23.5
+
+[[strain.layer]]        # the first creak, rising
+kind = "noise"
+filter = "band"
+at = 0.08
+hz = [300, 430]
+sweep = 0.8
+glide = "line"
+rise = 0.35
+hold = 0.3
 decay = 0.18
+q = 12
+level = 2.4
+
+[[strain.layer]]        # the same, higher in the rope
+kind = "noise"
+filter = "band"
+at = 0.08
+hz = [690, 990]
+sweep = 0.8
+glide = "line"
+rise = 0.35
+hold = 0.3
+decay = 0.15
+q = 12
+level = 1
+
+[[strain.layer]]        # the second, falling
+kind = "noise"
+filter = "band"
+at = 1.48
+hz = [410, 250]
+sweep = 1.2
+glide = "line"
+rise = 0.35
+hold = 0.5
+decay = 0.3
+q = 12
+level = 3
+
+[[strain.layer]]        # the same, higher in the rope
+kind = "noise"
+filter = "band"
+at = 1.48
+hz = [943, 575]
+sweep = 1.2
+glide = "line"
+rise = 0.35
+hold = 0.5
+decay = 0.25
+q = 12
+level = 1.2
+
+[[strain.layer]]        # a low hush between them
+kind = "noise"
+filter = "low"
+hz = 260
+hold = 4.2
+decay = 0.3
+level = 0.2
+
+# A rope's strands part one after another: six small dry snaps in half a second.
+[fray]
+seed = 15
+energy = -30.3
+vary = 1.0
+
+[[fray.layer]]
+preset = "crack"
+at = 0
+pitch = 1.3
+stretch = 0.5
+level = 0.7
+
+[[fray.layer]]
+preset = "crack"
+at = 0.13
+pitch = 1.534
+stretch = 0.5
+level = 0.55
+
+[[fray.layer]]
+preset = "crack"
+at = 0.22
+pitch = 1.118
+stretch = 0.5
+level = 0.9
+
+[[fray.layer]]
+preset = "crack"
+at = 0.34
+pitch = 1.43
+stretch = 0.5
+level = 0.6
+
+[[fray.layer]]
+preset = "crack"
+at = 0.385
+pitch = 1.69
+stretch = 0.5
+level = 0.7
+
+[[fray.layer]]
+preset = "crack"
+at = 0.47
+pitch = 1.04
+stretch = 0.5
+level = 1
+
+# A line breaks: a hard crack, the end whipping away through the air, and its
+# slap on the deck.
+[snap]
+seed = 4
+energy = -26.6
+vary = 1.0
+
+[[snap.layer]]          # the crack
+preset = "crack"
+pitch = 0.6
+stretch = 1.3
+level = 0.85
+
+[[snap.layer]]          # the line tearing
+kind = "noise"
+filter = "band"
+hz = [1500, 600]
+at = 0.006
+sweep = 0.05
+q = 0.8
+attack = 0.002
+decay = 0.035
+level = 0.9
+
+[[snap.layer]]          # the whip of the end
+kind = "noise"
+filter = "band"
+at = 0.05
+hz = [500, 1700]
+sweep = 0.15
+glide = "gather"
+q = 1.4
+rise = 0.15
+decay = 0.03
+level = 1.2
+
+[[snap.layer]]          # the end landing
+preset = "knock"
+at = 0.24
+pitch = 1.3
+stretch = 0.8
+level = 0.4
+
+# A deck winch cranked by hand: a slow dull pawl of iron on wood, a little
+# uneven, over the low grind of the drum.
+[winch]
+loop = 3.0
+blend = 0.15
+energy = -17.7
+
+[[winch.layer]]         # the pawl
+kind = "modes"
+hz = 190
+modes = [[1.0, 0.7, 0.04], [1.5, 0.9, 0.034], [2.27, 0.7, 0.024], [3.47, 0.4, 0.014]]
+attack = 0.002
+level = 0.13
+notes = [[0.1700, 189, 0.87], [0.5107, 189, 0.85], [0.7784, 184, 0.85], [1.0825, 196, 0.73], [1.3511, 182, 0.94], [1.6886, 181, 0.99], [2.0146, 193, 0.88], [2.2371, 181, 0.86], [2.5277, 184, 0.77], [2.8249, 189, 0.83]]
+
+[[winch.layer]]         # the blow of it
+kind = "noise"
+filter = "low"
+hz = 600
+attack = 0.002
+decay = 0.014
+level = 0.8
+notes = [[0.1700, 597, 0.87], [0.5107, 598, 0.85], [0.7784, 581, 0.85], [1.0825, 618, 0.73], [1.3511, 575, 0.94], [1.6886, 573, 0.99], [2.0146, 609, 0.88], [2.2371, 571, 0.86], [2.5277, 581, 0.77], [2.8249, 598, 0.83]]
+
+[[winch.layer]]         # the grind
+kind = "noise"
+filter = "low"
+hz = 260
+hold = 3.3
+decay = 0.3
+level = 0.42
+
+# The plane hits a player flat: a full, heavy thump, and the flop of them right
+# behind it.
+[knocked]
+energy = -26.5
+vary = 1.0
+
+[[knocked.layer]]    # the blow
+preset = "body_hit"
+pitch = 0.8
+stretch = 1.25
+
+[[knocked.layer]]    # the flop
+preset = "splat"
+pitch = 0.6
+level = 0.5
+at = 0.05
+
+# A line pulls a player off their feet: a rush of air, and down they go with a
+# thump.
+[yank]
+energy = -27.5
+vary = 1.0
+
+[[yank.layer]]    # through the air
+preset = "whoosh"
+pitch = 1.2
+stretch = 0.7
+level = 0.7
+
+[[yank.layer]]    # down on the deck
+preset = "body_hit"
+pitch = 0.9
+level = 1.5
+at = 0.17
+
+# Two boots, or the two ends of a heavy thing, set down on the deck.
+[set_down]
+energy = -27.5
+vary = 1.0
+
+[[set_down.layer]]    # the first
+preset = "thud"
+pitch = 1.3
+stretch = 0.6
+
+[[set_down.layer]]    # the second
+preset = "thud"
+pitch = 1.15
+stretch = 0.6
+level = 0.75
+at = 0.075
+
+# A parachute opens: the cloth flaps twice, then fills with a whump.
+[chute_open]
+energy = -26
+vary = 1.0
+
+[[chute_open.layer]]    # a flap
+kind = "noise"
+filter = "band"
+hz = [900, 500]
+decay = 0.05
+level = 0.5
+q = 0.9
+rise = 0.05
+sweep = 0.05
+
+[[chute_open.layer]]    # another
+kind = "noise"
+filter = "band"
+hz = 700
+decay = 0.03
+level = 0.5
+q = 0.9
+rise = 0.03
+at = 0.09
+
+[[chute_open.layer]]    # the cloth fills
+kind = "noise"
+filter = "band"
+hz = [520, 170]
+decay = 0.16
+level = 1.3
+q = 0.8
+rise = 0.05
+sweep = 0.12
+at = 0.14
+
+[[chute_open.layer]]    # the pull of it
+kind = "thump"
+hz = [120, 60]
+decay = 0.1
 level = 0.1
+at = 0.17
 
-# A snap hook's gate, open and shut: the helicopter's hook clips on to a
-# player, or a grenade goes on a belt.
+# A pulse grenade goes off: a deep, soft blast, and the air rushing out from it.
+[pulse]
+energy = -24
+
+[[pulse.layer]]    # the blast
+kind = "noise"
+filter = "low"
+hz = [1400, 160]
+decay = 0.14
+level = 1.2
+attack = 0.006
+sweep = 0.1
+
+[[pulse.layer]]    # its weight
+kind = "thump"
+hz = [130, 42]
+decay = 0.2
+level = 0.12
+
+[[pulse.layer]]    # the air going out
+kind = "noise"
+filter = "band"
+hz = [700, 260]
+decay = 0.2
+level = 0.8
+q = 0.8
+rise = 0.09
+sweep = 0.3
+at = 0.05
+
+# A snap hook's gate clicks open and shut.
 [clip]
-energy = -31
+energy = -34
+vary = 1.0
 
-[[clip.layer]]
+[[clip.layer]]    # the hook, small iron that rings no longer than a click
 kind = "modes"
 hz = 2100
-modes = [[1.0, 1.0, 0.03], [1.6, 0.6, 0.02], [2.9, 0.3, 0.01]]
-notes = [[0.0, 2100], [0.07, 1700]]
+modes = [[1, 1, 0.016], [1.6, 0.6, 0.013], [2.9, 0.3, 0.008]]
 level = 0.1
+notes = [[0, 2100], [0.07, 1950]]
 
-[[clip.layer]]
+[[clip.layer]]    # its click
 kind = "noise"
 filter = "band"
 hz = 1500
-q = 1.0
 decay = 0.004
-notes = [[0.0, 1500], [0.07, 1300]]
+q = 1.0
+notes = [[0, 1500], [0.07, 1300]]
 
-# The sea along the hull and the wind over the deck: a steady wash, and a
-# swell that comes up every two seconds.
-[sea]
-loop = 4.0
-blend = 1.0
-energy = -27
+# The supply crate lands on the deck, its lid cracks open, and two boards fall.
+[crate_open]
+energy = -27.5
+vary = 1.0
 
-[[sea.layer]]           # the wash
-kind = "noise"
-filter = "low"
-hz = 420
-hold = 5.2
-decay = 0.3
+[[crate_open.layer]]    # the crate lands
+preset = "thud"
+pitch = 0.85
 
-[[sea.layer]]           # the wind
-kind = "noise"
-filter = "band"
-hz = 900
-q = 0.6
-hold = 5.2
-decay = 0.3
-level = 0.25
+[[crate_open.layer]]    # the lid cracks
+preset = "crack"
+pitch = 0.75
+stretch = 1.3
+at = 0.16
 
-[[sea.layer]]           # the swell
-kind = "noise"
-filter = "band"
-hz = 650
-q = 0.8
-rise = 0.9
-decay = 0.6
-level = 0.5
-notes = [[0.0, 650], [2.0, 560], [4.0, 650]]
+[[crate_open.layer]]    # a board
+preset = "knock"
+pitch = 1.35
+stretch = 0.8
+level = 0.6
+at = 0.3
 
-# The biplane's engine: twenty firings a second, and the propeller's wash.
-# Twenty hertz and its harmonics fit two seconds a whole number of times.
-[engine]
-loop = 2.0
-blend = 0.25
-energy = -16.5
+[[crate_open.layer]]    # another
+preset = "knock"
+pitch = 1.6
+stretch = 0.7
+level = 0.4
+at = 0.385
 
-[[engine.layer]]        # the firings
-kind = "modes"
-hz = 20
-modes = [[4, 0.5, 10], [5, 0.8, 10], [6, 1.0, 10], [7, 0.9, 10], [8, 0.8, 10], [9, 0.7, 10], [10, 0.6, 10], [12, 0.5, 10], [14, 0.4, 10], [16, 0.3, 10], [20, 0.2, 10], [24, 0.12, 10]]
-hold = 2.3
-level = 0.07
-
-[[engine.layer]]        # the propeller's wash
-kind = "noise"
-filter = "band"
-hz = 320
-q = 0.7
-hold = 2.3
-decay = 0.3
-
-# The rescue helicopter's rotor: eleven blades a second pass overhead, each a
-# beat of air, over the turbine's hiss.
-[rotor]
-loop = 1.0
-blend = 0.2
-energy = -18
-
-[[rotor.layer]]         # the blades' beat
-kind = "modes"
-hz = 22
-modes = [[3, 0.6, 10], [3.5, 0.9, 10], [4, 1.0, 10], [4.5, 0.9, 10], [5, 0.7, 10], [5.5, 0.5, 10], [6, 0.4, 10], [7, 0.25, 10], [8, 0.2, 10], [9, 0.15, 10]]
-hold = 1.3
-level = 0.03
-
-[[rotor.layer]]         # the air each blade throws down
-kind = "noise"
-filter = "band"
-hz = 650
-q = 0.8
-attack = 0.01
-decay = 0.025
-notes = [[0.0, 650], [0.0909, 650], [0.1818, 650], [0.2727, 650], [0.3636, 650], [0.4545, 650], [0.5455, 650], [0.6364, 650], [0.7273, 650], [0.8182, 650], [0.9091, 650], [1.0, 650], [1.0909, 650], [1.1818, 650]]
-
-[[rotor.layer]]         # the turbine
-kind = "noise"
-filter = "band"
-hz = 2600
-q = 2.0
-hold = 1.3
-decay = 0.2
-level = 0.06
-
-# A plane on fire: the roar of the flames, and their crackle.
-[fire]
-loop = 1.0
-blend = 0.25
-energy = -21
-
-[[fire.layer]]          # the roar
-kind = "noise"
-filter = "low"
-hz = 420
-hold = 1.3
-decay = 0.2
-
-[[fire.layer]]          # the crackle
-kind = "noise"
-filter = "band"
-hz = 2600
-q = 1.2
-decay = 0.02
-level = 0.8
-notes = [[0.05, 2600], [0.21, 1900], [0.29, 3100], [0.42, 2400], [0.56, 2900], [0.61, 2000], [0.78, 2700], [0.93, 2200], [1.05, 2600], [1.21, 1900]]
-
-# A limp player dragged along the steel deck: cloth and boots scraping, and
-# the weight of them.
-[scrape]
-loop = 1.0
-blend = 0.25
+# A plane's nose crumples on the ship's steel island: a hit, then sheet metal
+# buckling and crunching for a second.
+[crumple]
 energy = -25
+vary = 1.0
 
-[[scrape.layer]]
+[[crumple.layer]]    # the hit
 kind = "noise"
 filter = "band"
-hz = 800
+hz = [900, 250]
+decay = 0.06
+level = 1.2
 q = 0.7
-hold = 1.3
-decay = 0.2
+attack = 0.002
+sweep = 0.06
 
-[[scrape.layer]]
-kind = "noise"
-filter = "low"
-hz = 250
-hold = 1.3
-decay = 0.2
-level = 2.0
+[[crumple.layer]]    # its weight
+kind = "thump"
+hz = [140, 55]
+decay = 0.09
+level = 0.12
 
-# The gun's reel winding a line in: its ratchet, thirty clicks a second, and
-# the drum's whirr.
-[reel]
-loop = 0.5
-blend = 0.1
-energy = -31
-
-[[reel.layer]]          # the ratchet
+[[crumple.layer]]    # the metal folds
 kind = "noise"
 filter = "band"
-hz = 1800
-q = 1.5
-decay = 0.004
-notes = [[0.0, 1800], [0.0333, 1800], [0.0667, 1800], [0.1, 1800], [0.1333, 1800], [0.1667, 1800], [0.2, 1800], [0.2333, 1800], [0.2667, 1800], [0.3, 1800], [0.3333, 1800], [0.3667, 1800], [0.4, 1800], [0.4333, 1800], [0.4667, 1800], [0.5, 1800], [0.5333, 1800], [0.5667, 1800]]
+hz = [700, 420]
+decay = 0.12
+level = 3
+q = 5
+rise = 0.05
+sweep = 0.2
+at = 0.05
 
-[[reel.layer]]          # the drum
+[[crumple.layer]]    # and again
 kind = "noise"
 filter = "band"
-hz = 900
-q = 2.5
-hold = 0.65
-decay = 0.1
-level = 0.15
+hz = [950, 520]
+decay = 0.12
+level = 2.2
+q = 5
+rise = 0.06
+sweep = 0.2
+at = 0.28
 
-# A player's boots on the steel deck, a step of each foot: the boot, the plate
-# under it, and their weight.
-[steps]
-loop = 0.36
-energy = -31
-
-[[steps.layer]]         # the boot
+[[crumple.layer]]    # and a last time
 kind = "noise"
 filter = "band"
-hz = 420
-q = 1.0
-decay = 0.014
-notes = [[0.0, 420], [0.18, 380]]
+hz = [620, 400]
+decay = 0.14
+level = 1.8
+q = 5
+rise = 0.06
+sweep = 0.2
+at = 0.52
 
-[[steps.layer]]         # the plate
+[[crumple.layer]]    # the panels buckle
 kind = "modes"
 hz = 190
-modes = [[1.0, 0.8, 0.03], [1.6, 0.7, 0.025], [2.3, 0.5, 0.02], [3.9, 0.3, 0.012]]
-level = 0.04
-notes = [[0.0, 190], [0.18, 175]]
+modes = [[1, 0.6, 0.045], [1.31, 0.7, 0.04], [1.77, 0.7, 0.035], [2.43, 0.6, 0.028], [3.37, 0.5, 0.02], [4.71, 0.4, 0.014], [6.9, 0.25, 0.009]]
+level = 0.13
+notes = [[0.0, 190, 1.0], [0.09, 260, 0.8], [0.15, 215, 0.9], [0.25, 300, 0.6], [0.32, 240, 0.7], [0.43, 340, 0.45], [0.52, 275, 0.5], [0.66, 310, 0.3], [0.8, 250, 0.22]]
 
-[[steps.layer]]         # the weight
+[[crumple.layer]]    # their crunch
+kind = "noise"
+filter = "band"
+hz = [2400, 1300]
+decay = 0.05
+level = 0.8
+q = 0.9
+attack = 0.003
+sweep = 0.06
+notes = [[0.0, 1710, 1.0], [0.09, 2340, 0.8], [0.15, 1935, 0.9], [0.25, 2700, 0.6], [0.32, 2160, 0.7], [0.43, 3060, 0.45], [0.52, 2475, 0.5], [0.66, 2790, 0.3], [0.8, 2250, 0.22]]
+
+[[crumple.layer]]    # the small pieces
+kind = "grains"
+hz = [700, 3400]
+over = 0.9
+count = 70
+decay = 0.009
+level = 1.6
+q = 1.5
+each = [0.2, 1.0]
+fade = 0.5
+
+# A wooden pole snaps, or a ramp is knocked loose: a thick crack, splinters, and
+# two pieces knocking down.
+[wood_snap]
+energy = -26
+vary = 1.0
+
+[[wood_snap.layer]]    # the wood gives
+preset = "chop"
+pitch = 0.7
+stretch = 1.4
+
+[[wood_snap.layer]]    # the crack
+preset = "crack"
+pitch = 0.6
+stretch = 1.6
+level = 0.9
+
+[[wood_snap.layer]]    # splinters
+kind = "grains"
+hz = [700, 2600]
+over = 0.3
+count = 18
+decay = 0.006
+level = 0.8
+q = 3
+each = [0.2, 1.0]
+fade = 0.15
+at = 0.02
+
+[[wood_snap.layer]]    # a piece
+preset = "knock"
+pitch = 1.3
+stretch = 0.8
+level = 0.35
+at = 0.25
+
+[[wood_snap.layer]]    # another
+preset = "knock"
+pitch = 1.7
+stretch = 0.7
+level = 0.22
+at = 0.35
+
+# A plane's wheels meet the deck: a thump, the tyres' chirp, a short rumble as it
+# rolls, and the tail coming down.
+[touchdown]
+energy = -24.5
+
+[[touchdown.layer]]    # the wheels
+kind = "noise"
+filter = "band"
+hz = 260
+decay = 0.06
+level = 1.4
+q = 0.8
+attack = 0.002
+
+[[touchdown.layer]]    # the deck's plates under them
+kind = "modes"
+hz = 95
+modes = [[1, 0.7, 0.06], [1.6, 0.9, 0.05], [2.3, 0.8, 0.04], [3.4, 0.5, 0.025], [5.1, 0.3, 0.015]]
+level = 0.05
+
+[[touchdown.layer]]    # the plane's weight
 kind = "thump"
-hz = [150, 90]
+hz = [110, 55]
+decay = 0.09
+level = 0.06
+
+[[touchdown.layer]]    # the tyres' chirp
+kind = "noise"
+filter = "band"
+hz = [1500, 1100]
+decay = 0.05
+level = 1.3
+q = 9
+rise = 0.012
+hold = 0.04
+sweep = 0.12
+at = 0.004
+
+[[touchdown.layer]]    # the rubber's scuff
+kind = "noise"
+filter = "band"
+hz = [1900, 900]
+decay = 0.1
+level = 0.35
+q = 0.9
+rise = 0.03
+hold = 0.05
+sweep = 0.2
+at = 0.01
+
+[[touchdown.layer]]    # the roll
+kind = "noise"
+filter = "low"
+hz = 180
+decay = 0.25
+level = 0.8
+rise = 0.08
+hold = 0.15
+at = 0.05
+
+[[touchdown.layer]]    # the tail
+preset = "thud"
+pitch = 0.8
+level = 0.5
+at = 0.36
+
+# Feet go from under a player on wet foam: a squeak, and a longer squeak.
+[slip]
+energy = -32.5
+vary = 1.0
+
+[[slip.layer]]    # the wet foam
+preset = "splat"
+pitch = 1.3
+stretch = 0.8
+level = 0.5
+
+[[slip.layer]]    # the first squeak
+kind = "noise"
+filter = "band"
+hz = [800, 1300]
 decay = 0.02
-level = 0.02
-notes = [[0.0, 150], [0.18, 140]]
+level = 3
+q = 16
+rise = 0.02
+hold = 0.05
+sweep = 0.08
+glide = "line"
+at = 0.05
+
+[[slip.layer]]    # the long one
+kind = "noise"
+filter = "band"
+hz = [900, 1900]
+decay = 0.04
+level = 3.4
+q = 16
+rise = 0.03
+hold = 0.12
+sweep = 0.2
+glide = "line"
+at = 0.15
+
+[[slip.layer]]    # the slide under them
+kind = "noise"
+filter = "band"
+hz = [900, 1500]
+decay = 0.06
+level = 0.35
+q = 0.9
+rise = 0.08
+hold = 0.1
+sweep = 0.25
+at = 0.04
+
+# Boots walk on the steel deck, a step of each foot.
+[steps]
+loop = 0.36
+energy = -26
+
+[[steps.layer]]    # the boot
+kind = "noise"
+filter = "low"
+hz = 900
+decay = 0.012
+notes = [[0, 900], [0.18, 800, 0.9]]
+
+[[steps.layer]]    # the deck under it
+kind = "modes"
+hz = 155
+modes = [[1, 0.7, 0.04], [1.7, 0.8, 0.035], [2.6, 0.5, 0.02], [4.1, 0.25, 0.01]]
+level = 0.5
+notes = [[0, 155], [0.18, 143, 0.9]]
+
+# A limp player is dragged along the deck: cloth and boots, in slow uneven pulls.
+[scrape]
+loop = 3.0
+blend = 0.3
+energy = -24
+
+[[scrape.layer]]    # the pulls, each at one pitch
+kind = "noise"
+filter = "band"
+hz = 560
+decay = 0.22
+q = 0.9
+rise = 0.22
+hold = 0.08
+notes = [[0, 560, 0.8], [0.55, 680, 0.5], [0.95, 500, 0.95], [1.5, 620, 0.6], [2.0, 540, 0.85], [2.6, 660, 0.5], [3.0, 560, 0.8]]
+
+[[scrape.layer]]    # the weight of them, steady
+kind = "noise"
+filter = "low"
+hz = 300
+decay = 0.3
+hold = 3.5

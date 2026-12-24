@@ -1,14 +1,19 @@
 //! The sounds: a round plays each of its moments, every sound of the assets
 //! is one something plays, only its own player hears a plunger come back,
 //! and the voices, the sounds that last, follow the state: the sea, the
-//! plane's engine from astern on the side the plane is seen, a helicopter's
-//! rotor, steps, a limp player scraping along the deck and a gun's reel.
+//! plane's engine from astern on the side the plane is seen and by the kind of
+//! plane it is, a wire that holds it, a helicopter's rotor, steps, a limp
+//! player scraping along the deck and a gun's reel, the water by the ship's
+//! side and over a head under it, a gull, a fan, the foam cannon and the winch.
 
 use engine::prelude::*;
 use engine::seen;
 use engine::sound::{Sounding, sounding};
-use landho::sound::{PAN, SEA_ON_DECK, STEPS_PACE};
-use landho::{Event, Item, PLANE, Phase, SEATS, Tuning, World, player_id};
+use landho::sound::{GULL_EVERY, GULL_LASTS, LAPS_ON_DECK, PAN, SEA_ON_DECK, STEPS_PACE, engine_of};
+use landho::{
+    BUTTON_AT, Event, FIRE, Item, PLANE, PLAYER, Phase, Plunger, SEA_LEVEL, SEATS, TIE, Tuning, Upgrade,
+    World, player_id,
+};
 
 /// A script run from frame 0 with a run started at once, a track a seat and
 /// the seats it gives no track away, every step checked as `sim` checks it,
@@ -142,12 +147,19 @@ fn every_sound_of_the_file_is_one_an_event_or_a_voice_plays() {
         Event::Switched { seat: 0, material: landho::Material::Band },
         Event::Frayed,
         Event::Snapped { material: landho::Material::Chain },
+        Event::NoCable { seat: 0 },
+        Event::Detonated { seat: 0, channel: 1 },
+        Event::Chose { seat: 0 },
+        Event::Crumpled,
+        Event::PoleSnapped,
+        Event::RampKnocked,
     ];
     check_sounds::<World>(&events).unwrap_or_else(|problem| panic!("{problem:?}"));
     let mut played: Vec<&str> = (events.iter())
         .filter_map(|event| World::sound_seat(event, 0))
         .collect();
-    played.extend(["sea", "engine", "rotor", "scrape", "steps", "reel", "fire"]);
+    played.extend(["sea", "laps", "engine", "engine_big", "jet", "strain", "fire", "rotor", "fan"]);
+    played.extend(["foam", "winch", "scrape", "steps", "reel"]);
     // Each sound of the file is a table, `[name]`, or a line, `name = {`.
     let file = include_str!("../assets/sounds.toml");
     let names = file.lines().filter_map(|line| {
@@ -157,6 +169,13 @@ fn every_sound_of_the_file_is_one_an_event_or_a_voice_plays() {
     });
     let mut count = 0;
     for name in names {
+        assert!(played.contains(&name), "nothing plays `{name}`");
+        count += 1;
+    }
+    // The recordings are files of their own.
+    let recordings = World::ASSETS.iter().filter_map(|file| file.name.strip_suffix(".wav"));
+    played.extend(["under", "gulls"]);
+    for name in recordings {
         assert!(played.contains(&name), "nothing plays `{name}`");
         count += 1;
     }
@@ -172,6 +191,9 @@ fn only_its_own_player_hears_a_plunger_come_back_or_a_grenade_picked_up() {
         Event::Missed { seat: 1 },
         Event::Dropped { seat: 1 },
         Event::PickedUp { seat: 1 },
+        Event::NoCable { seat: 1 },
+        Event::Chose { seat: 1 },
+        Event::Detonated { seat: 1, channel: 1 },
     ];
     for event in own {
         assert!(World::sound_seat(&event, 1).is_some(), "{event:?}");
@@ -336,4 +358,260 @@ fn a_teammate_is_heard_on_the_side_they_are_seen_and_each_seat_hears_its_own_nea
     let own = voices(&world, 1, "steps");
     assert!(own[0].heard.level > steps[0].heard.level, "{own:?} {steps:?}");
     assert!(own[0].heard.pan.abs() < 0.05, "{own:?}");
+}
+
+/// A world as the game ships, with nothing yet to do on its deck.
+fn deck(tuning: Tuning) -> World {
+    World::new(1, tuning)
+}
+
+/// `frames` steps of `world` with seat 0's `input` held, each checked.
+fn fly(world: &mut World, frames: u32, input: Input) -> Vec<Event> {
+    let mut inputs = [Input::AWAY; SEATS];
+    inputs[0] = input;
+    let mut all = Vec::new();
+    for _ in 0..frames {
+        let mut events = Vec::new();
+        world.step_players(&inputs, &mut events);
+        check_step(world, &events).unwrap_or_else(|problem| panic!("{problem:?}"));
+        all.extend(events);
+    }
+    all
+}
+
+/// Seat 0 stood at `at` on the deck, looking at `target`.
+fn stand(world: &mut World, at: Vec3, target: Vec3) {
+    world.physics.place(PLAYER, vec3(at.x, at.y, 10.0), Turn3::NONE);
+    world.physics.set_velocity(PLAYER, Vec3::ZERO);
+    fly(world, 2, Input::NONE);
+    for _ in 0..30 {
+        let gap = target - world.eye(0);
+        world.crew[0].heading = trig::atan2(gap.y, gap.x);
+        let down = -trig::atan2(gap.z, gap.ground().length());
+        world.crew[0].tilt = down.clamp(-world.tuning.tilt_up, world.tuning.tilt_down);
+    }
+}
+
+#[test]
+fn each_kind_of_plane_has_the_engines_it_has() {
+    let kinds = [
+        ("biplane", "engine"),
+        ("pusher", "engine"),
+        ("interceptor", "engine"),
+        ("turboprop", "engine_big"),
+        ("cargo", "engine_big"),
+        ("bomber", "engine_big"),
+        ("airliner", "jet"),
+        ("jumbo", "jet"),
+    ];
+    for (plane, wanted) in kinds {
+        let tuning = Tuning { run: vec![plane.to_string()], big_run: Vec::new(), ..Tuning::at_once() };
+        let approach = tuning.prep_frames + 60;
+        let mut world = deck(tuning);
+        fly(&mut world, approach, Input::NONE);
+        assert_eq!(world.phase, Phase::Approach);
+        assert_eq!(engine_of(&world), wanted, "{plane}");
+        let heard: Vec<String> = (sounding(&world, 0).iter())
+            .map(|voice| voice.name.to_string())
+            .filter(|name| ["engine", "engine_big", "jet"].contains(&name.as_str()))
+            .collect();
+        assert_eq!(heard, [wanted], "{plane}");
+    }
+}
+
+#[test]
+fn the_water_is_heard_by_the_ships_side_and_from_that_side() {
+    let mut world = deck(Tuning::default());
+    let half = world.ship.width() / 2.0;
+    // By the port edge, looking to the bow, it is on the left; to the stern,
+    // on the right.
+    stand(&mut world, vec3(500.0, -half + 12.0, 0.0), vec3(1100.0, -half + 12.0, 0.0));
+    let ahead = voice(&world, "laps").expect("the water at the hull");
+    stand(&mut world, vec3(500.0, -half + 12.0, 0.0), vec3(0.0, -half + 12.0, 0.0));
+    let astern = voice(&world, "laps").expect("the water at the hull");
+    assert!(ahead.heard.pan < -0.3 && astern.heard.pan > 0.3, "{ahead:?} {astern:?}");
+    assert!(ahead.heard.level <= LAPS_ON_DECK, "{ahead:?}");
+    // In the middle of the deck there is none.
+    stand(&mut world, vec3(500.0, 0.0, 0.0), vec3(1100.0, 0.0, 0.0));
+    assert_eq!(voice(&world, "laps"), None);
+}
+
+#[test]
+fn a_head_under_the_sea_hears_the_deep_and_little_of_the_waves() {
+    let mut world = deck(Tuning::default());
+    fly(&mut world, 5, Input::NONE);
+    world.physics.place(PLAYER, vec3(500.0, -300.0, SEA_LEVEL + 20.0), Turn3::NONE);
+    let over = voice(&world, "sea").expect("the sea");
+    assert!(voice(&world, "laps").expect("the water").heard.level > 0.6);
+    assert_eq!(voice(&world, "under"), None);
+    world.physics.place(PLAYER, vec3(500.0, -300.0, SEA_LEVEL - 20.0), Turn3::NONE);
+    let under = voice(&world, "sea").expect("the sea");
+    assert!(voice(&world, "under").is_some());
+    assert_eq!(voice(&world, "laps"), None);
+    assert!(under.heard.level < over.heard.level * 0.5, "{under:?} {over:?}");
+}
+
+#[test]
+fn a_gull_goes_by_now_and_then_while_the_deck_waits() {
+    let mut world = deck(Tuning::default());
+    let mut frames = Vec::new();
+    for _ in 0..GULL_EVERY * 2 + GULL_LASTS + 10 {
+        fly(&mut world, 1, Input::NONE);
+        if voice(&world, "gulls").is_some() {
+            frames.push(world.frame);
+        }
+    }
+    assert_eq!(frames.first(), Some(&GULL_EVERY));
+    assert_eq!(frames.len() as u32, GULL_LASTS * 2, "twice, for its cry's length");
+    // Its cry is heard to its end, and no more of it.
+    let cry = World::ASSETS.iter().find(|file| file.name == "gulls.wav").expect("the gull");
+    let seconds = (cry.bytes.len() as f32 - 44.0) / 2.0 / 44_100.0;
+    let steps = seconds * 60.0;
+    assert!((steps - GULL_LASTS as f32).abs() <= 1.0, "it lasts {steps} steps");
+}
+
+#[test]
+fn a_fan_the_foam_cannon_and_the_winch_are_heard_while_they_run() {
+    let mut world = deck(Tuning::at_once());
+    world.set_down(Item::Fan, vec3(700.0, -60.0, 0.0)).expect("there is room");
+    world.fit_out(Upgrade::Foam);
+    world.fit_out(Upgrade::Winch);
+    let (foam, winch) = (world.ship.mounts()[0], world.ship.mounts()[1]);
+    stand(&mut world, vec3(640.0, -60.0, 0.0), vec3(700.0, -60.0, 10.0));
+    assert!(voice(&world, "fan").is_some());
+    stand(&mut world, foam + vec3(-20.0, 0.0, 0.0), foam + vec3(200.0, 60.0, 0.0));
+    let far = voice(&world, "fan").expect("the fan keeps its place");
+    assert_eq!(far.heard.level, 0.0, "a fan down the deck is too far off");
+    assert_eq!(voice(&world, "foam"), None);
+    fly(&mut world, 5, Input::NONE.holding(FIRE));
+    assert!(voice(&world, "foam").expect("the foam").heard.level > 0.8);
+    fly(&mut world, 1, Input::NONE);
+    assert_eq!(voice(&world, "foam"), None);
+    stand(&mut world, winch + vec3(-20.0, 0.0, 0.0), winch);
+    assert_eq!(voice(&world, "winch"), None);
+    fly(&mut world, 5, Input { a: true, ..Input::NONE });
+    assert!(voice(&world, "winch").expect("the winch").heard.level > 0.8);
+    fly(&mut world, 1, Input::NONE);
+    assert_eq!(voice(&world, "winch"), None);
+}
+
+#[test]
+fn a_fan_out_of_hearing_keeps_its_place_before_the_next() {
+    let mut world = deck(Tuning::default());
+    for x in [150.0, 900.0] {
+        world.set_down(Item::Fan, vec3(x, -60.0, 0.0)).expect("there is room");
+    }
+    stand(&mut world, vec3(840.0, -60.0, 0.0), vec3(900.0, -60.0, 10.0));
+    let fans = voices(&world, 0, "fan");
+    assert_eq!(fans.len(), 2);
+    assert!(fans[0].heard.level == 0.0 && fans[1].heard.level > 0.5, "{fans:?}");
+}
+
+#[test]
+fn a_player_carried_high_beside_the_ship_hears_no_water_at_its_hull() {
+    let mut world = deck(Tuning::default());
+    fly(&mut world, 5, Input::NONE);
+    let half = world.ship.width() / 2.0;
+    world.physics.place(PLAYER, vec3(500.0, half + 100.0, 150.0), Turn3::NONE);
+    assert_eq!(voice(&world, "laps"), None);
+}
+
+#[test]
+fn a_harpoons_line_is_silent_until_it_pulls() {
+    let mut world = deck(Tuning { run: vec!["biplane".to_string()], ..Tuning::at_once() });
+    world.fit_out(Upgrade::Harpoon);
+    while world.phase != Phase::Catch {
+        fly(&mut world, 1, Input::NONE);
+        assert!(world.frame < 1000, "the plane never touched down");
+    }
+    let mount = world.ship.mounts()[0];
+    stand(&mut world, mount + vec3(-20.0, 0.0, 0.0), mount);
+    let (mut slack, mut taut, mut pitch) = (0, 0, 0.0_f32);
+    for _ in 0..900 {
+        let ready = world.wires.is_empty() && world.fittings.bolt.is_none();
+        if let Some(plane) = world.plane().copied().filter(|_| ready) {
+            let at = plane.pos + plane.vel * 0.12;
+            for _ in 0..30 {
+                let gap = at - world.eye(0);
+                world.crew[0].heading = trig::atan2(gap.y, gap.x);
+                world.crew[0].tilt = -trig::atan2(gap.z, gap.ground().length());
+            }
+        }
+        let shoot = ready && world.plane().is_some_and(|plane| plane.pos.x > mount.x - 150.0);
+        fly(&mut world, 1, if shoot { Input::NONE.holding(FIRE) } else { Input::NONE });
+        if world.phase != Phase::Catch {
+            break;
+        }
+        let Some(wire) = world.wires.first() else { continue };
+        let creak = voice(&world, "strain");
+        if wire.pull == 0.0 {
+            slack += 1;
+            assert_eq!(creak, None, "frame {}: a slack line creaks", world.frame);
+        } else if let Some(creak) = creak {
+            taut += 1;
+            pitch = pitch.max(creak.pitch);
+        }
+    }
+    assert!(slack > 5 && taut > 5, "slack on {slack} frames and creaking on {taut}");
+    assert!(pitch > 0.85 && pitch < 1.25, "{pitch}");
+}
+
+#[test]
+fn a_wire_that_holds_a_plane_creaks_until_it_is_still() {
+    let mut world = deck(Tuning {
+        run: vec!["biplane".to_string()],
+        start_rows: 99,
+        start_cable: 8,
+        ..Tuning::default()
+    });
+    // A wire from ring to ring, laid with the gun as a player lays it.
+    let across = |side: f32| {
+        let rings = world.ship.rings();
+        let near = |at: &Vec3| (at.x - 350.0).abs() + (at.y.signum() - side).abs() * 1000.0;
+        rings.iter().map(|(_, at, _)| *at).min_by(|a, b| near(a).total_cmp(&near(b))).expect("a ring")
+    };
+    let (port, starboard) = (across(-1.0), across(1.0));
+    stand(&mut world, port + vec3(-40.0, 30.0, 0.0), port + vec3(0.0, 0.0, 4.0));
+    while !matches!(world.crew[0].plunger, Plunger::Stuck { .. }) && world.frame < 200 {
+        let input = if world.crew[0].plunger == Plunger::Held { Input::NONE.holding(FIRE) } else { Input::NONE };
+        fly(&mut world, 1, input);
+    }
+    let at = world.player(0).pos;
+    stand(&mut world, at, starboard + vec3(0.0, 0.0, 4.0));
+    fly(&mut world, 1, Input::NONE.holding(TIE));
+    fly(&mut world, 40, Input::NONE);
+    assert_eq!(world.ties.len(), 1, "no wire was laid");
+    stand(&mut world, BUTTON_AT + vec3(-14.0, -10.0, 0.0), BUTTON_AT);
+    fly(&mut world, 1, Input { a: true, ..Input::NONE });
+    stand(&mut world, vec3(500.0, -130.0, 0.0), port);
+    let mut levels = Vec::new();
+    let mut before = 0;
+    for _ in 0..1500 {
+        fly(&mut world, 1, Input::NONE);
+        match voice(&world, "strain") {
+            Some(creak) => levels.push(creak.heard.level),
+            None if world.wires.is_empty() => before += 1,
+            None => {}
+        }
+        if world.phase == Phase::Results {
+            break;
+        }
+    }
+    assert!(world.done.caught && before > 100, "{:?}", world.done);
+    assert!(levels.len() > 15, "it creaked on {} frames", levels.len());
+    assert_eq!(voice(&world, "strain"), None, "a plane that stands still strains nothing");
+}
+
+#[test]
+fn a_row_chosen_in_the_shop_ticks_and_one_that_stays_does_not() {
+    let mut world = deck(Tuning::default());
+    let computer = world.ship.computer_at();
+    stand(&mut world, computer + vec3(-16.0, 0.0, 0.0), computer);
+    fly(&mut world, 1, Input { a: true, ..Input::NONE });
+    assert!(world.crew[0].shop.is_some(), "the list is not open");
+    let chose = Event::Chose { seat: 0 };
+    assert!(!fly(&mut world, 3, Input::NONE).contains(&chose));
+    let held = fly(&mut world, 3, Input { down: true, ..Input::NONE });
+    assert_eq!(held.iter().filter(|event| **event == chose).count(), 1, "{held:?}");
+    assert_eq!(World::sound_seat(&chose, 0), Some("tick"));
 }
