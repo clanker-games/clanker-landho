@@ -11,6 +11,14 @@ v0.3, dated today, and commits nothing. -->
 
 ## Gameplay
 
+## Interface
+
+## Fixes
+
+# v0.10 · 2026-12-25
+
+## Gameplay
+
 - The sounds are gone over. The sea is waves and not wind, water slaps the hull by the ship's side, and gulls go by while the deck waits.
 - Big planes and jets have engines of their own sound, and the ship's bell that calls a plane in is a real bell.
 - A harpoon, a snapped line, a fraying rope, a crumpled wing, a snapped pole, a slip on foam and a fire put out each have a sound of their own, and so do wires under strain, fans, the winch and the foam cannon while they run.
