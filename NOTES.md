@@ -15,6 +15,12 @@ v0.3, dated today, and commits nothing. -->
 
 ## Fixes
 
+# v0.10.1 · 2026-12-29
+
+## Fixes
+
+- A match no longer stops for the whole crew when a player joins and leaves again straight away.
+
 # v0.10 · 2026-12-25
 
 ## Gameplay
