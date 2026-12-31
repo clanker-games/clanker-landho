@@ -58,6 +58,7 @@ pub mod grenade;
 pub mod hangar;
 pub mod net;
 pub mod material;
+pub mod menu;
 pub mod models;
 pub mod pilot;
 pub mod pole;
@@ -3642,6 +3643,13 @@ impl World {
         BAR.draw(&self.hints(seat), d);
     }
 
+    /// How wide the banner in the middle of seat `seat`'s HUD is, if there is
+    /// one, for the menu, which has a cloud over it.
+    fn banner_wide(&self, seat: usize) -> Option<f32> {
+        let banner = self.banner(seat).filter(|_| self.crew[seat].shop.is_none())?;
+        Some(buttons::shown_len(&banner) as f32 * 8.0 * TEXT_SCALE as f32 + 16.0)
+    }
+
     /// One seat's turn of a step, before the physics: what their buttons do.
     fn act(&mut self, seat: usize, input: &Input, events: &mut Vec<Event>) {
         let member = &mut self.crew[seat];
@@ -3724,6 +3732,9 @@ impl Game for World {
     const ICON: Option<&'static [u8]> = Some(include_bytes!("../icon.png"));
 
     const CANVAS_SIZE: (u32, u32) = CANVAS_SIZE;
+
+    /// A biplane that tows a banner for each row ([`menu`]).
+    const MENU: MenuLook = menu::LOOK;
 
     /// The window draws the scene on the GPU, at its own size (the engine's A192).
     const GPU_SCENE: bool = true;
@@ -3979,6 +3990,10 @@ impl Game for World {
         self.draw_scene(seat, d);
         d.finish().graded(GRADE);
         self.draw_hud(seat, d);
+    }
+
+    fn draw_menu(&self, seat: u32, menu: &MenuView, d: &mut DrawList) {
+        menu::draw(self, seat, menu, d);
     }
 
     fn sound(event: &Event) -> Option<&'static str> {

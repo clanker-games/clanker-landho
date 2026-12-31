@@ -13,6 +13,8 @@ v0.3, dated today, and commits nothing. -->
 
 ## Interface
 
+- The menu is a biplane towing a banner for each row, with you hanging on at the end in your own helmet, and the round, the money and the planes lost beside it.
+
 ## Fixes
 
 # v0.11 · 2026-12-31
